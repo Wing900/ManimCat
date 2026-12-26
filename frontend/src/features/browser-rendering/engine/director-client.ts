@@ -61,11 +61,8 @@ export interface DirectorImageRunInput {
 }
 
 export interface DirectorClientOptions {
-  /**
-   * The patched engine's JS/WASM for clean image readback. When absent the wheel's
-   * embedded engine is used (the unchanged video path).
-   */
-  engineAssets?: { js: string; wasm: ArrayBuffer };
+  // Both image and MP4 exports use the same manifest-verified engine.
+  engineAssets: { js: string; wasm: ArrayBuffer };
 }
 
 interface ImageRun {
@@ -160,7 +157,7 @@ export class DirectorClient {
   constructor(
     sessionId: string,
     callbacks: DirectorClientCallbacks,
-    options: DirectorClientOptions = {},
+    options: DirectorClientOptions,
   ) {
     this.#sessionId = sessionId;
     this.#callbacks = callbacks;
@@ -347,18 +344,14 @@ export class DirectorClient {
       if (
         typeof message.cjk !== 'boolean' ||
         !isRecord(message.engine) ||
-        typeof message.engine.js !== 'string' ||
-        message.engine.js.length === 0 ||
-        message.engine.js.length > 16 * 1024 * 1024 ||
-        !(message.engine.wasm instanceof Uint8Array) ||
-        message.engine.wasm.byteLength === 0 ||
-        message.engine.wasm.byteLength > 128 * 1024 * 1024 ||
         !Array.isArray(message.engine.fonts) ||
         message.engine.fonts.length === 0 ||
-        message.engine.fonts.length > 8 ||
+        // The pinned 0.1.1 wheels supply 25 faces including CJK.
+        message.engine.fonts.length > 32 ||
         message.engine.fonts.some(
-          (font) => !(font instanceof Uint8Array) || font.byteLength > 64 * 1024 * 1024,
-        )
+          (font) => !(font instanceof Uint8Array) || font.byteLength === 0,
+        ) ||
+        message.engine.fonts.reduce((bytes, font) => bytes + font.byteLength, 0) > 64 * 1024 * 1024
       ) {
         this.#protocolError('The engine handshake payload is invalid');
         return;
@@ -510,8 +503,8 @@ export class DirectorClient {
 
   async #initializeEngine(message: WorkerEngineMessage): Promise<void> {
     const local = this.#options.engineAssets;
-    const js = local ? local.js : message.engine.js;
-    const wasm = local ? new Uint8Array(local.wasm) : message.engine.wasm;
+    const js = local.js;
+    const wasm = new Uint8Array(local.wasm);
     const { fonts } = message.engine;
     const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
     this.#engineUrl = url;

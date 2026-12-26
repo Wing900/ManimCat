@@ -17,6 +17,7 @@ export function RenderingSettings({ target, onChange }: RenderingSettingsProps) 
   const requestRef = useRef(0);
   const pendingRef = useRef(false);
   const enabled = target === 'browser';
+  const browserOnly = document.head.querySelector('meta[name="manimcat-cloud"][content="disabled"]') !== null;
 
   useEffect(() => () => {
     // Ignore an adapter request that finishes after leaving this settings page.
@@ -78,7 +79,7 @@ export function RenderingSettings({ target, onChange }: RenderingSettingsProps) 
             {t('settings.rendering.browser')}
           </span>
           <p id="settings-rendering-description" className="mt-1 text-xs leading-relaxed text-text-secondary/65">
-            {t('settings.rendering.description')}
+            {t(browserOnly ? 'settings.rendering.browserOnly' : 'settings.rendering.description')}
           </p>
         </div>
         <button
@@ -88,7 +89,7 @@ export function RenderingSettings({ target, onChange }: RenderingSettingsProps) 
           aria-labelledby="settings-rendering-label"
           aria-describedby="settings-rendering-description"
           aria-busy={checking}
-          disabled={checking}
+          disabled={checking || (enabled && browserOnly)}
           onClick={() => void toggle()}
           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-300 ease-ui focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-50 ${
             enabled ? 'bg-ink/70' : 'bg-text-secondary/25'

@@ -18,11 +18,6 @@ else
   REMOTES=("space" "space-show")
 fi
 
-# Binary files blocked by HF Spaces git server.
-EXCLUDE_PATTERNS=(
-  "public/readme-images/*.png"
-)
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HF_README_FRONTMATTER_PATH="$SCRIPT_DIR/hf-readme-frontmatter.txt"
 
@@ -55,6 +50,12 @@ if [ "$current" != "$SOURCE_BRANCH" ]; then
   echo "Error: please checkout $SOURCE_BRANCH first"
   exit 1
 fi
+
+# Validate the committed snapshot before changing branches or contacting Spaces.
+for file in Dockerfile scripts/deploy/{main.ts,supervise.py,render-filter.py,render-bwrap.sh} \
+    scripts/check-model.ts scripts/browser-rendering/engine-patch/0001-clean-image-readback.patch; do
+  git cat-file -e "$SOURCE_BRANCH:$file" || { echo "Missing in $SOURCE_BRANCH: $file"; exit 1; }
+done
 
 for remote in "${REMOTES[@]}"; do
   if ! git remote get-url "$remote" >/dev/null 2>&1; then
@@ -105,12 +106,8 @@ update_space_readme
 # LFS attributes belong to the deployment snapshot only.
 git lfs install --local
 git lfs track '*.onnx' '*.f32' '*.mp4' '*.webm' '*.png'
-git add --renormalize -- data/models data/api-catalog frontend/public public
+git add --renormalize -- data/models data/api-catalog frontend/public
 git add -A
-
-for pattern in "${EXCLUDE_PATTERNS[@]}"; do
-  git rm -rf --cached --ignore-unmatch -- $pattern 2>/dev/null || true
-done
 
 git commit -m "Sync from $SOURCE_BRANCH: $(git log "$SOURCE_BRANCH" -1 --format='%h %s')" >/dev/null
 

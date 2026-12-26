@@ -13,6 +13,7 @@
 
 ### Text and Math (Typst)
 
+- For a degree label use the Unicode degree sign in `Text("180°")`. Typst does not recognize the LaTeX-style `^circ` suffix.
 - Plain text: `Text("...")`. Mixed text and math: `Typst("中文 $x^2$")`. Standalone formula: `MathTypst("x^2")` with no `$`.
 - Use native Typst math. Never write a LaTeX backslash command: write `pi`, `frac(a, b)`, `sqrt(x)`; never `\pi`, `\frac`, `\sqrt`.
 - Multi-letter geometric labels: one-letter labels are literal; two or more consecutive letters form one identifier and must be quoted.

@@ -1,3 +1,4 @@
+import type { BrowserRepairResult } from '../../shared/types/api';
 import type { StudioKind } from '../../features/studio/protocol/studio-agent-types';
 import type { OutputMode, ProcessingStage, Quality, ReferenceImage, JobResult, JobStageHistoryEntry, VideoConfig } from '../../shared/types/api';
 import ManimCatLogo from '../../shared/components/ManimCatLogo';
@@ -35,6 +36,7 @@ interface StudioPageProps {
   onConceptChange: (value: string) => void;
   onSecretStudioOpen?: (studioKind: StudioKind) => void;
   onSubmit: (data: LastRequest) => void;
+  onRepaired?: (result: BrowserRepairResult) => void;
   onCodeChange: (code: string) => void;
   onRerender: (quality?: Quality, frameRate?: number) => void;
   onAiModifyOpen: () => void;
@@ -76,6 +78,7 @@ export function StudioPage({
   onConceptChange,
   onSecretStudioOpen,
   onSubmit,
+  onRepaired,
   onCodeChange,
   onRerender,
   onAiModifyOpen,
@@ -138,6 +141,7 @@ export function StudioPage({
             browserPreflightStatus={browserPreflightStatus}
             browserPreflightMessage={browserPreflightMessage}
             onSubmit={onSubmit}
+            onRepaired={onRepaired}
             onCodeChange={onCodeChange}
             onRerender={onRerender}
             onAiModifyOpen={onAiModifyOpen}

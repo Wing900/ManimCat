@@ -20,6 +20,7 @@ interface RepairSessionOptions {
   concept: string
   attempt: number
   onCheckpoint?: RetryCheckpoint
+  maxTurns?: number
 }
 
 export interface RepairSessionResult {
@@ -34,6 +35,7 @@ export async function runRepairSession(options: RepairSessionOptions): Promise<R
 
   while (true) {
     turn += 1
+    if (options.maxTurns && turn > options.maxTurns) throw new Error('Repair lookup limit reached')
     if (onCheckpoint) {
       await onCheckpoint()
     }

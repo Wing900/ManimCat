@@ -4,6 +4,7 @@
  */
 
 import { performance } from 'node:perf_hooks'
+import { readJobData } from '../provider-config'
 import { videoQueue } from '../bull-config'
 import { finalizeJobTimings, storeJobResult } from '../../../infrastructure/redis/job/redis-job-result-store'
 import { deleteJobStage } from '../../../infrastructure/redis/job/redis-job-state-store'
@@ -93,7 +94,7 @@ function emitJobSummary(args: {
 
 async function executeVideoJob(job: any): Promise<unknown> {
   const executionStartMono = performance.now()
-  const data = job.data as VideoJobData
+  const data = readJobData(job.data)
   const contextAttempt = typeof job.attemptsMade === 'number' ? job.attemptsMade + 1 : 1
 
   return runWithJobLogContext(

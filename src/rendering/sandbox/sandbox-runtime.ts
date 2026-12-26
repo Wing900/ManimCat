@@ -160,7 +160,7 @@ function validateRuntimeDirectory(directory: string): { source: string; destinat
   } catch {
     throw new SandboxUnavailableError(`Runtime mount does not exist: ${destination}`)
   }
-  if (isForbiddenRuntimeDirectory(source)) {
+  if (isForbiddenRuntimeDirectory(destination) || isForbiddenRuntimeDirectory(source)) {
     throw new SandboxUnavailableError(`Refusing unsafe runtime mount: ${destination} -> ${source}`)
   }
   let stat: fs.Stats
@@ -179,7 +179,7 @@ function validateRuntimeDirectory(directory: string): { source: string; destinat
 
 /**
  * Optional bwrap flags are only used when the installed binary advertises them.
- * The mandatory user-namespace flags are never conditional.
+ * The container wrapper instead enforces its nested namespace policy with seccomp.
  */
 function supportsBwrapFlag(bwrapPath: string, flag: string): boolean {
   const cacheKey = `${bwrapPath}\0${flag}`
@@ -291,8 +291,11 @@ export function buildSandboxInvocation(
 
   // Submitted code must not be able to create a new (nested) user namespace.
   // --assert-userns-disabled is an extra kernel-level check on newer bwrap.
-  const userNamespaceFlags = ['--disable-userns']
-  if (supportsBwrapFlag(bwrapPath, '--assert-userns-disabled')) {
+  // The image's root-owned wrapper applies a mandatory native seccomp program
+  // before exec. It cannot mount a new procfs under Docker's masked /proc.
+  const filtered = bwrapPath === '/app/scripts/deploy/render-bwrap.sh'
+  const userNamespaceFlags = filtered ? [] : ['--disable-userns']
+  if (!filtered && supportsBwrapFlag(bwrapPath, '--assert-userns-disabled')) {
     userNamespaceFlags.push('--assert-userns-disabled')
   }
 
@@ -308,7 +311,7 @@ export function buildSandboxInvocation(
     ...userNamespaceFlags,
     '--cap-drop', 'ALL',
     '--hostname', 'manimcat-render',
-    '--proc', '/proc',
+    ...(filtered ? [] : ['--proc', '/proc']),
     '--dev', '/dev',
     '--tmpfs', '/tmp',
     '--tmpfs', '/run',
@@ -465,15 +468,16 @@ export function resetSandboxProbeForTests(): void {
 }
 
 /**
- * Explicit browser-only deployment mode. The container entrypoint skips the outer
- * user namespace; server-side render paths still fail closed because they require
- * bubblewrap. This is never inferred from a failed sandbox probe.
+ * Browser-only deployments explicitly reject all server render requests.
  */
 export function isBrowserOnlyDeployment(): boolean {
   return process.env.MANIMCAT_CONTAINER_SANDBOX?.trim() === 'disabled'
 }
 
 export function assertSandboxAvailable(): string {
+  if (isBrowserOnlyDeployment()) {
+    throw new SandboxUnavailableError('Server rendering is disabled on this host')
+  }
   const probe = probeSandboxSupport()
   if (!probe.available || !probe.bwrapPath) {
     throw new SandboxUnavailableError(

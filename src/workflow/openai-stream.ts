@@ -6,6 +6,7 @@ import { isUnsupportedStreamUsageOption } from '../infrastructure/ai-provider/st
 import { CompletionTokenLimitError } from '../infrastructure/ai-provider/completion-errors'
 
 interface ChatCompletionTextOptions {
+  signal?: AbortSignal
   fallbackToNonStream?: boolean
   allowPartialOnStreamError?: boolean
   usageLabel?: string
@@ -111,6 +112,15 @@ function isGatewayTimeout(error: unknown): boolean {
   return error instanceof Error && /timeout|timed out|deadline|abort/i.test(`${error.name} ${error.message}`)
 }
 
+// Some OpenAI-compatible streams mix text and typed reasoning blocks.
+// Only text is runnable output. Count progress without logging private content.
+function answerText(delta: unknown): string {
+  if (typeof delta === 'string') return delta
+  if (!Array.isArray(delta)) return ''
+  return delta.filter(part => part?.type === 'text' && typeof part.text === 'string')
+    .map(part => part.text).join('')
+}
+
 export async function createChatCompletionText(
   client: OpenAI,
   request: ChatCompletionRequest,
@@ -137,11 +147,13 @@ export async function createChatCompletionText(
   let firstChunkAt: number | null = null
   let content = ''
   let reasoningContent = ''
+  let sawThinkingBlock = false
   let finishReason: string | null = null
   let streamUsage:
     | {
         prompt_tokens?: unknown
         completion_tokens?: unknown
+        completion_tokens_details?: { reasoning_tokens?: number }
         total_tokens?: unknown
       }
     | undefined
@@ -150,6 +162,7 @@ export async function createChatCompletionText(
   let idleTimer: NodeJS.Timeout | null = null
   let contentTimer: NodeJS.Timeout | null = null
   const requestController = new AbortController()
+  const signal = options.signal ? AbortSignal.any([options.signal, requestController.signal]) : requestController.signal
   const deadlineTimer = setTimeout(() => {
     requestController.abort(new Error('AI stream exceeded total request deadline'))
   }, readProviderTimeoutMs())
@@ -166,7 +179,7 @@ export async function createChatCompletionText(
           include_usage: true
         }
       }
-      return client.chat.completions.create(streamRequest, { signal: requestController.signal, maxRetries: 0 })
+      return client.chat.completions.create(streamRequest, { signal, maxRetries: 0 })
     }
 
     let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>
@@ -258,8 +271,13 @@ export async function createChatCompletionText(
 
       const deltaChoice = chunk.choices?.[0]
       if (deltaChoice?.finish_reason) finishReason = deltaChoice.finish_reason
-      const delta = deltaChoice?.delta?.content
-      if (typeof delta === 'string' && delta.length > 0) {
+      const rawDelta: unknown = deltaChoice?.delta?.content
+      if (Array.isArray(rawDelta) && rawDelta.some(part => part?.type === 'thinking' || part?.type === 'reasoning')) {
+        sawThinkingBlock = true
+        resetProgressDeadline()
+      }
+      const delta = answerText(rawDelta)
+      if (delta.length > 0) {
         if (firstChunkAt === null) {
           firstChunkAt = Date.now()
           logger.info('OpenAI stream received first chunk', {
@@ -303,6 +321,8 @@ export async function createChatCompletionText(
       firstChunkMs: firstChunkAt === null ? null : firstChunkAt - startedAt,
       chunkCount,
       contentLength: content.length,
+      reasoningTokens: streamUsage?.completion_tokens_details?.reasoning_tokens ?? null,
+      sawThinkingBlock,
       reasoningLength: reasoningContent.length,
       finishReason,
       completionTokens: streamUsage?.completion_tokens ?? null,
@@ -331,7 +351,7 @@ export async function createChatCompletionText(
         chunkCount,
         elapsedMs: Date.now() - startedAt
       })
-      const followupContent = await issueReasoningFollowup(client, request, trimmedReasoning, options.usageLabel)
+      const followupContent = await issueReasoningFollowup(client, request, trimmedReasoning, options.usageLabel, options.signal)
       if (followupContent) {
         return {
           content: followupContent,
@@ -371,7 +391,7 @@ export async function createChatCompletionText(
       ...getErrorMeta(error)
     })
 
-    if (allowPartialOnStreamError && receivedContent) {
+    if (!options.signal?.aborted && allowPartialOnStreamError && receivedContent) {
       const partial = content.trim()
       if (partial.length > 0) {
         logger.warn('OpenAI chat returning partial streamed content after stream error', {
@@ -394,16 +414,16 @@ export async function createChatCompletionText(
     }
 
     // A timed-out stream must not restart the same slow inference in non-streaming mode.
-    if (effectiveFallback && !receivedContent && !requestController.signal.aborted
+    if (effectiveFallback && !receivedContent && !signal.aborted
       && !isGatewayTimeout(error) && !(error instanceof CompletionTokenLimitError)) {
       logger.warn('OpenAI chat falling back to non-stream request', { model })
       const response = await client.chat.completions.create({
         ...request,
         stream: false
-      } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming)
+      } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, { signal })
 
       const fallbackContent = response.choices?.[0]?.message?.content
-      const normalized = typeof fallbackContent === 'string' ? fallbackContent : ''
+      const normalized = answerText(fallbackContent)
 
       recordJobTokenUsage({
         label: options.usageLabel || 'chat-completion',
@@ -466,7 +486,8 @@ async function issueReasoningFollowup(
   client: OpenAI,
   request: ChatCompletionRequest,
   reasoningContent: string,
-  usageLabel?: string
+  usageLabel?: string,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const baseMessages = ((request as { messages?: unknown }).messages ?? []) as unknown[]
   const model = String((request as { model?: unknown }).model || '')
@@ -475,6 +496,7 @@ async function issueReasoningFollowup(
     messages: messages as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
   }, {
     usageLabel: `${usageLabel || 'chat-completion'}-followup`,
+    signal,
     allowReasoningFollowup: false,
     allowPartialOnStreamError: false,
     fallbackToNonStream: false,

@@ -6,11 +6,13 @@
 import express from 'express'
 import { z } from 'zod'
 import { v4 as uuidv4 } from 'uuid'
+import { sealProvider } from '../rendering/queue/provider-config'
 import { videoQueue } from '../rendering/queue/bull-config'
 import { deleteJobStage } from '../infrastructure/redis/job/redis-job-state-store'
 import { storeJobStage } from '../infrastructure/redis/job/redis-job-state-store'
 import { createLogger } from '../shared/logging/logger'
-import { ValidationError } from '../shared/errors/errors'
+import { isBrowserOnlyDeployment } from '../rendering/sandbox'
+import { ServiceUnavailableError, ValidationError } from '../shared/errors/errors'
 import { asyncHandler } from '../http/middleware/async-route'
 import { accessMiddleware } from '../http/middleware/access'
 import { requireAccessContext } from '../http/access-context'
@@ -50,6 +52,9 @@ const bodySchema = z.object({
 async function handleModifyRequest(req: express.Request, res: express.Response) {
   const parsed = bodySchema.parse(req.body)
   const { concept, referenceImages, outputMode, quality, instructions, code, promptOverrides, videoConfig, renderCacheKey, renderTarget } = parsed
+  if (renderTarget === 'cloud' && isBrowserOnlyDeployment()) {
+    throw new ServiceUnavailableError('Server rendering is disabled. Select browser rendering in Settings.')
+  }
   const sanitizedReferenceImages = sanitizeReferenceImages(referenceImages)
   const accessContext = requireAccessContext(res)
   const effectiveCustomApiConfig = requireProviderConfig(accessContext)
@@ -108,7 +113,7 @@ async function handleModifyRequest(req: express.Request, res: express.Response) 
         quality,
         editCode: code,
         editInstructions: sanitizedInstructions,
-        customApiConfig: effectiveCustomApiConfig,
+        sealedProvider: sealProvider(jobId, effectiveCustomApiConfig),
         catKeyId: accessContext.mode === 'catkey' ? accessContext.catKeyId : undefined,
         promptOverrides,
         videoConfig,

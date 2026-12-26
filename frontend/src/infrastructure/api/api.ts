@@ -1,4 +1,5 @@
 import type {
+  BrowserRepairResult,
   GenerateRequest,
   GenerateResponse,
   JobResult,
@@ -326,4 +327,22 @@ export async function requestBurnedVideo(videoUrl: string): Promise<string> {
     throw new Error(translate('result.burnFailed'));
   }
   return payload.url;
+}
+
+/** Credentials stay in the parent app. Only a bounded diagnostic leaves the device. */
+export async function repairBrowserScene(
+  jobId: string, attempt: number, diagnostic: string, signal: AbortSignal,
+): Promise<BrowserRepairResult> {
+  const response = await fetch(`${API_BASE}/jobs/${encodeURIComponent(jobId)}/browser-repair`, {
+    method: 'POST',
+    headers: { ...getConnectionHeaders('application/json'), 'x-client-id': getClientId() },
+    body: JSON.stringify(withConnectionProvider({ kind: 'scene', attempt, diagnostic, providerConfig: undefined })),
+    signal,
+  });
+  if (!response.ok) throw new Error(await parseApiErrorMessage(response, translate('result.browser.repairFailed')));
+  const result: BrowserRepairResult = await response.json();
+  if (result.jobId !== jobId || result.browser_render?.repair?.attempt !== attempt || !result.code) {
+    throw new Error(translate('result.browser.repairFailed'));
+  }
+  return result;
 }

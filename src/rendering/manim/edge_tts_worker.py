@@ -342,6 +342,7 @@ async def synthesize_segment(
                     voice,
                     rate=rate,
                     boundary="WordBoundary",
+                    proxy=os.getenv("NARRATION_EDGE_TTS_PROXY") or None,
                 )
                 audio_bytes, first_bytes, boundaries = await asyncio.wait_for(
                     stream_edge_audio(communicate, mp3_part),

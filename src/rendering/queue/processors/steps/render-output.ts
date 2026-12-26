@@ -37,7 +37,7 @@ export async function renderOutput(args: RenderOutputArgs): Promise<RenderResult
   const renderTarget = args.renderTarget ?? 'cloud'
 
   if (renderTarget === 'browser') {
-    return prepareBrowserRenderResult({
+    const prepared = prepareBrowserRenderResult({
       jobId: args.jobId,
       concept: args.concept,
       quality: args.quality,
@@ -48,6 +48,7 @@ export async function renderOutput(args: RenderOutputArgs): Promise<RenderResult
       videoConfig: args.videoConfig,
       renderCacheKey: args.renderCacheKey,
     })
+    return { ...prepared, sceneDesign: args.codeResult.sceneDesign }
   }
 
   return args.outputMode === 'image'

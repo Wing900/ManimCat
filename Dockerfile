@@ -5,21 +5,23 @@ FROM python:3.14-slim AS manim_builder
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 COPY requirements.txt /tmp/render-requirements.txt
-RUN pip install --no-cache-dir --only-binary=:all: -r /tmp/render-requirements.txt
+RUN pip install --no-cache-dir --only-binary=:all: -r /tmp/render-requirements.txt \
+    && test -s /opt/venv/lib/python*/site-packages/manimgx/lavapipe/libvulkan_lvp.so
 
 # Build the small ManimGX web adapter used for clean PNG readback. Keeping this in
 # its own pinned stage avoids Docker-in-Docker during the Node build and makes the
 # production image reproducible from a clean checkout.
+FROM scratch AS engine_source
+ADD --checksum=sha256:2637d63014ce10d16a092141e9436c3bf361dc2811bc688d02b2f1e221124de4 https://codeload.github.com/academa-labs/manimgx/tar.gz/0507708dc5d731478786de2f46ca8a1660d514d6 /manimgx.tar.gz
+
 FROM rust:1.90-bookworm@sha256:3914072ca0c3b8aad871db9169a651ccfce30cf58303e5d6f2db16d1d8a7e58f AS browser_engine_builder
 RUN apt-get update -qq \
     && apt-get install --no-install-recommends -y ca-certificates curl patch \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /engine-src
 COPY scripts/browser-rendering/engine-patch/0001-clean-image-readback.patch /tmp/manimgx-clean-image.patch
-RUN curl --fail --location --retry 3 \
-      https://codeload.github.com/academa-labs/manimgx/tar.gz/0507708dc5d731478786de2f46ca8a1660d514d6 \
-      --output /tmp/manimgx.tar.gz \
-    && echo "2637d63014ce10d16a092141e9436c3bf361dc2811bc688d02b2f1e221124de4  /tmp/manimgx.tar.gz" | sha256sum --check --strict \
+COPY --from=engine_source /manimgx.tar.gz /tmp/manimgx.tar.gz
+RUN echo "2637d63014ce10d16a092141e9436c3bf361dc2811bc688d02b2f1e221124de4  /tmp/manimgx.tar.gz" | sha256sum --check --strict \
     && tar -xzf /tmp/manimgx.tar.gz --strip-components=1 -C /engine-src \
     && patch -p1 -i /tmp/manimgx-clean-image.patch \
     && rustup target add wasm32-unknown-unknown \
@@ -32,27 +34,27 @@ RUN curl --fail --location --retry 3 \
       --no-typescript --omit-default-module-path \
       rust/target/wasm32-unknown-unknown/release/_engine.wasm
 
-# Compile both applications, then retain production Node dependencies only.
-FROM node:22-bookworm-slim AS node_builder
-ARG VITE_BROWSER_RENDERER_URL
-ARG BROWSER_RENDERER_MAIN_ORIGIN
-ENV VITE_BROWSER_RENDERER_URL=${VITE_BROWSER_RENDERER_URL}
-ENV BROWSER_RENDERER_MAIN_ORIGIN=${BROWSER_RENDERER_MAIN_ORIGIN}
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS bun_toolchain
+FROM node:22-bookworm-slim AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/package-lock.json ./frontend/
-COPY scripts ./scripts
-RUN npm ci \
-    && npm --prefix frontend ci
-COPY tsconfig.json ./
+RUN npm ci --no-audit --no-fund && npm --prefix frontend ci --no-audit --no-fund
+
+FROM dependencies AS web
 COPY frontend ./frontend
-COPY src ./src
-COPY data ./data
+COPY scripts/browser-rendering ./scripts/browser-rendering
+COPY src/rendering/manim/narration_runtime.py ./src/rendering/manim/
 COPY --from=browser_engine_builder /browser-engine /tmp/browser-engine
-RUN npm run build:backend \
-    && node scripts/browser-rendering/build.mjs --prebuilt-dir /tmp/browser-engine \
-    && node scripts/prune-onnxruntime-web.mjs \
-    && npm prune --omit=dev
+RUN NODE_USE_ENV_PROXY=1 node scripts/browser-rendering/build.mjs --prebuilt-dir /tmp/browser-engine
+
+FROM dependencies AS backend
+COPY --from=bun_toolchain /usr/local/bin/bun /usr/local/bin/bun
+COPY tsconfig.json ./
+COPY src ./src
+COPY scripts ./scripts
+# ONNX loads the pinned Emscripten module by absolute file URL at runtime.
+RUN bun compile scripts/deploy/main.ts --aot-allow-code-from-disk --outfile /app/manimcat
 
 # Runtime contains rendering and serving capabilities only.
 FROM python:3.14-slim AS runtime
@@ -62,7 +64,7 @@ ENV HOME=/home/node
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 ENV NODE_ENV=production
-ENV MANIMCAT_TINI_PROCESS_GROUP=1
+ENV MANIMCAT_BWRAP_PATH=/app/scripts/deploy/render-bwrap.sh
 
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get -o Acquire::Retries=3 update -qq \
@@ -77,8 +79,8 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
         libgcc-s1 \
         libvulkan1 \
         libxext6 \
+        libseccomp2 \
         libstdc++6 \
-        mesa-vulkan-drivers \
         redis-server \
         tini \
         util-linux \
@@ -86,58 +88,24 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     && fc-cache -f
 
 COPY --from=manim_builder /opt/venv /opt/venv
-COPY --from=node_builder /usr/local/bin/node /usr/local/bin/node
-
 WORKDIR /app
-COPY --from=node_builder /app/package.json ./package.json
-COPY --from=node_builder /app/node_modules ./node_modules
-COPY --from=node_builder /app/dist ./dist
-COPY --from=node_builder /app/public ./public
-COPY --from=node_builder /app/frontend/dist-browser-renderer ./renderer
-COPY --from=node_builder /app/data ./data
-COPY --from=node_builder /app/src/prompts/templates ./src/prompts/templates
-COPY --from=node_builder /app/src/studio-agent/prompts/templates ./src/studio-agent/prompts/templates
-COPY --from=node_builder /app/src/rendering/manim/manimgx-runner.py ./src/rendering/manim/manimgx-runner.py
-COPY --from=node_builder /app/src/rendering/manim/narration_runtime.py ./src/rendering/manim/narration_runtime.py
-COPY --from=node_builder /app/src/rendering/manim/edge_tts_worker.py ./src/rendering/manim/edge_tts_worker.py
-COPY scripts/deploy/start-with-redis-hf.cjs ./scripts/deploy/start-with-redis-hf.cjs
-COPY scripts/deploy/container-entrypoint.sh ./scripts/deploy/container-entrypoint.sh
-
-RUN mkdir -p \
-        /app/.studio-workspace \
-        /app/media \
-        /app/public/images \
-        /app/public/videos \
-        /app/tmp \
-        /data/redis \
-    # The render subprocess runs through bubblewrap, with only the exact render venv,
-    # system runtime, runner files and per-render staging mounted. /app itself is not
-    # visible to submitted code; this ownership only lets the server manage its own files.
-    && chmod 0755 ./scripts/deploy/container-entrypoint.sh \
-    && chown -R node:node /app /data/redis
-
+COPY scripts/deploy/supervise.py scripts/deploy/render-bwrap.sh scripts/deploy/render-filter.py ./scripts/deploy/
+RUN python -I -S scripts/deploy/render-filter.py > scripts/deploy/render.bpf && chmod 755 scripts/deploy/render-bwrap.sh
+COPY --from=web /app/public ./public
+COPY --from=web /app/frontend/dist-browser-renderer ./renderer
+COPY --from=backend /app/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs /app/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm ./node_modules/onnxruntime-web/dist/
+COPY data ./data
+COPY src/prompts/templates ./src/prompts/templates
+COPY src/studio-agent/prompts/templates ./src/studio-agent/prompts/templates
+COPY src/rendering/manim/*.py ./src/rendering/manim/
+# Keep app code, model, filter, prompts and WASM root-owned.
+ENV MANIMCAT_QUEUE_KEY_FILE=/data/keys/queue.key
+RUN mkdir -p /data/keys .studio-workspace media public/images public/videos tmp temp /data/redis && chown node:node /data/keys .studio-workspace media public/images public/videos tmp temp /data/redis
+COPY --from=backend /app/manimcat ./manimcat
 ENV PORT=7860
 EXPOSE 7860
-
-# Drop root for the server process and every renderer it spawns.
 USER node
-
-# A private outer user/mount/PID namespace gives bubblewrap a writable,
-# namespace-local proc sysctl tree for --disable-userns. The host UID remains
-# node; no host capabilities or global sysctl changes are needed. Docker must
-# use config/docker/render-sandbox-seccomp.json (wired into docker-compose.yml).
-# tini is container PID 1 and forwards Docker stop to the child's process group;
-# unshare alone ignores SIGTERM as PID 1 and would force a SIGKILL timeout.
-# Kill the child namespace when the launcher exits, including during shutdown.
-# Hosts that block unprivileged user namespaces (for example Hugging Face
-# Spaces) may set MANIMCAT_CONTAINER_SANDBOX=disabled to run browser-only. The
-# switch is explicit; server-side rendering still fails closed because bwrap
-# remains mandatory.
-ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/app/scripts/deploy/container-entrypoint.sh"]
-
-# Probe /health on the configured PORT. timeout/start-period are short enough that a wedged
-# container is restarted instead of kept on life support.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD node -e "const port=process.env.PORT||3000;const r=require('http').get('http://localhost:'+port+'/health',(x)=>process.exit(x.statusCode===200?0:1));r.on('error',()=>process.exit(1));"
-
-CMD ["node", "scripts/deploy/start-with-redis-hf.cjs"]
+RUN --network=none ./manimcat --check-model
+ENTRYPOINT ["/usr/bin/tini", "--"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 CMD ["/app/manimcat", "--health"]
+CMD ["/usr/local/bin/python", "-I", "-S", "/app/scripts/deploy/supervise.py"]

@@ -389,6 +389,22 @@ export class BrowserRenderSession {
     return waiter.promise;
   }
 
+  #export: Deferred<ArrayBuffer> | null = null;
+
+  async exportMp4(): Promise<ArrayBuffer> {
+    if (this.#export || !this.#state.ready || !this.#activeSessionId || this.#imageMode) {
+      throw new Error('Video export unavailable');
+    }
+    const request = deferred<ArrayBuffer>();
+    this.#export = request;
+    try {
+      this.#post({ v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export', sessionId: this.#activeSessionId });
+      return await request.promise;
+    } finally {
+      this.#export = null;
+    }
+  }
+
   play(): void {
     this.#command({ type: 'playback:play' });
   }
@@ -407,6 +423,7 @@ export class BrowserRenderSession {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#export?.reject(new Error('Session disposed'));
     this.#clearTimers();
     const disposed = new BrowserRenderError('disposed', 'The render session was disposed');
     this.#frameReady?.reject(disposed);
@@ -523,6 +540,11 @@ export class BrowserRenderSession {
       return;
     }
     if (!this.#activeSessionId || message.sessionId !== this.#activeSessionId) return;
+    if (message.type === 'video:result') {
+      if (typeof message.result === 'string') this.#export?.reject(new Error(message.result));
+      else this.#export?.resolve(message.result);
+      return;
+    }
     if (message.type === 'image:progress') {
       if (!this.#imageMode || this.#failed) return;
       if (
@@ -680,6 +702,7 @@ export class BrowserRenderSession {
   #failAndStop(error: BrowserRenderError): void {
     if (this.#disposed || this.#failed) return;
     this.#failed = true;
+    this.#export?.reject(new Error('Session failed'));
     this.#terminalError = error;
     this.#clearTimers();
     this.#frameReady?.reject(error);

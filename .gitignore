@@ -17,8 +17,8 @@ dist/
 .env.local
 
 # Generated files
-public/videos/*
-public/videos/.gitkeep
+# Vite output and runtime media. Source assets live in frontend/public.
+/public/
 /media/
 static/videos/
 static/gifs/
@@ -78,16 +78,8 @@ triangle.png
 # Batch scripts
 *.bat
 
-public/images/*
-public/images/.gitkeep
-public/readme-images/*.png
-!public/readme-images/.gitkeep
-
 # Studio / test build artifacts
 dist-tests/
-public/assets/
-public/index.html
-
 dist-workflow-tests/
 
 # Local-only artifacts (do not commit)
@@ -100,4 +92,5 @@ dist-workflow-tests/
 # Browser renderer generated assets and isolated build
 frontend/browser-rendering-assets/
 frontend/dist-browser-renderer/
-public/browser-rendering/
+
+.manimcat-queue-key

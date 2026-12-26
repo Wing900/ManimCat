@@ -1,58 +1,23 @@
-# Docker Compose for ManimCat
-# Production-ready with Redis for task queue and state management
-
+# One container, including loopback-only Redis. Use a dedicated volume per instance.
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: manim-redis
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis-data:/data
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
-    networks:
-      - manimcat-network
-
   manimcat:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        - NODE_ENV=production
-        - VITE_BROWSER_RENDERER_URL=${VITE_BROWSER_RENDERER_URL:-}
-        - BROWSER_RENDERER_MAIN_ORIGIN=${BROWSER_RENDERER_MAIN_ORIGIN:-}
+    build: .
     image: manimcat:latest
     security_opt:
       - no-new-privileges:true
       - seccomp=./config/docker/render-sandbox-seccomp.json
-    # Compose provides the shared Redis service. Bypass the image's Hugging Face
-    # single-container launcher, which owns an embedded localhost Redis instance.
-    command: ["node", "dist/server.js"]
-    # No fixed container_name: keeping it would prevent `docker compose up --scale manimcat=N`.
-    #
-    # Host port binding. One replica keeps stable access:
-    #   MANIMCAT_PUBLISHED_PORT=3000
-    # Multi-replica smoke run on one host lets Docker assign host ports:
-    #   MANIMCAT_PUBLISHED_PORT=0 docker compose up --scale manimcat=2
-    #   docker compose port manimcat 3000   # prints the assigned host port
-    # Production traffic across replicas still requires a reverse proxy, load balancer or
-    # orchestrator ingress: this project ships cross-replica event fan-out, not an HTTP LB.
+      - apparmor=manimcat-render
     ports:
-      - "${MANIMCAT_PUBLISHED_PORT:-3000}:3000"
+      - "${MANIMCAT_BIND_ADDRESS:-127.0.0.1}:${MANIMCAT_PUBLISHED_PORT:-3000}:7860"
     environment:
       - NODE_ENV=production
-      - PORT=3000
+      - PORT=7860
+      - MANIMCAT_CONTAINER_SANDBOX=${MANIMCAT_CONTAINER_SANDBOX:-required}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - PROD_SUMMARY_LOG_ONLY=${PROD_SUMMARY_LOG_ONLY:-true}
       # Reasoning intensity and total generation budgets are independent.
       - AI_REASONING_EFFORT=${AI_REASONING_EFFORT:-high}
+      - CODE_RETRY_MAX_RETRIES=${CODE_RETRY_MAX_RETRIES:-6}
       - AI_MAX_TOKENS=${AI_MAX_TOKENS:-64000}
       - AI_PROVIDER_REQUEST_TIMEOUT_MS=${AI_PROVIDER_REQUEST_TIMEOUT_MS:-600000}
       - DESIGNER_REASONING_EFFORT=${DESIGNER_REASONING_EFFORT:-}
@@ -68,14 +33,18 @@ services:
       - OPENAI_STREAM_CONTENT_TIMEOUT_MS=${OPENAI_STREAM_CONTENT_TIMEOUT_MS:-240000}
       - OPENAI_STREAM_IDLE_TIMEOUT_MS=${OPENAI_STREAM_IDLE_TIMEOUT_MS:-240000}
       - OPENAI_STREAM_INCLUDE_USAGE=${OPENAI_STREAM_INCLUDE_USAGE:-true}
+      - NARRATION_EDGE_TTS_PROXY=${NARRATION_EDGE_TTS_PROXY:-}
       - HTTP_PROXY=${HTTP_PROXY:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
       - NO_PROXY=${NO_PROXY:-}
       - http_proxy=${http_proxy:-}
       - https_proxy=${https_proxy:-}
       - no_proxy=${no_proxy:-}
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      - REDIS_MAXMEMORY=${REDIS_MAXMEMORY:-256mb}
+      - MANIMCAT_QUEUE_KEY=${MANIMCAT_QUEUE_KEY:-}
+      - REDIS_HOST=${REDIS_HOST:-}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_DB=${REDIS_DB:-0}
       # Cross-replica Studio event delivery (Redis Pub/Sub); memory only for single-instance setups
       - STUDIO_EVENT_TRANSPORT=${STUDIO_EVENT_TRANSPORT:-redis}
@@ -91,20 +60,22 @@ services:
       - STUDIO_RUN_REDIS_PREFIX=${STUDIO_RUN_REDIS_PREFIX:-}
       - STUDIO_RUN_CONTROL_CHANNEL=${STUDIO_RUN_CONTROL_CHANNEL:-}
       # Shared Studio persistence is required when requests can reach multiple replicas.
+      - STUDIO_DATA_MODE=${STUDIO_DATA_MODE:-client}
       - ENABLE_STUDIO_DB=${ENABLE_STUDIO_DB:-false}
       - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
       - SUPABASE_KEY=${SUPABASE_KEY:-}
-      # Upstream routing (required for server-side generation unless frontend passes customApiConfig)
-      - MANIMCAT_ROUTE_KEYS=${MANIMCAT_ROUTE_KEYS:-}
-      - MANIMCAT_ROUTE_API_URLS=${MANIMCAT_ROUTE_API_URLS:-}
-      - MANIMCAT_ROUTE_API_KEYS=${MANIMCAT_ROUTE_API_KEYS:-}
-      - MANIMCAT_ROUTE_MODELS=${MANIMCAT_ROUTE_MODELS:-}
-      - DISPLAY=:99
-      # Optional dedicated renderer hostname. Point this hostname at the same
-      # service and build VITE_BROWSER_RENDERER_URL as https://<host>/renderer.
-      - BROWSER_RENDERER_HOST=${BROWSER_RENDERER_HOST:-}
-      - BROWSER_RENDERER_MAIN_ORIGIN=${BROWSER_RENDERER_MAIN_ORIGIN:-}
+      # CatKey uses a fixed upstream. BYOK requests supply their own providerConfig.
+      - CATKEY_UPSTREAM_URL=${CATKEY_UPSTREAM_URL:-}
+      - CATKEY_UPSTREAM_API_KEY=${CATKEY_UPSTREAM_API_KEY:-}
+      - CATKEY_UPSTREAM_MODEL=${CATKEY_UPSTREAM_MODEL:-}
+      # Local defaults use distinct origins on one published port.
+      - BROWSER_RENDERER_HOST=${BROWSER_RENDERER_HOST:-localhost}
+      - BROWSER_RENDERER_MAIN_ORIGIN=${BROWSER_RENDERER_MAIN_ORIGIN:-http://127.0.0.1:${MANIMCAT_PUBLISHED_PORT:-3000}}
+      - BROWSER_RENDERER_URL=${BROWSER_RENDERER_URL:-http://localhost:${MANIMCAT_PUBLISHED_PORT:-3000}/renderer}
     volumes:
+      - embedded-redis:/data/redis
+      - queue-keys:/data/keys
       # Persist studio workspace sessions, generated code, and studio outputs
       - studio-workspace-data:/app/.studio-workspace
       # Persist generated images and uploaded reference images
@@ -115,18 +86,8 @@ services:
       - manim-media:/app/media
       # Temp directory for rendering
       - manim-tmp:/app/tmp
-    depends_on:
-      redis:
-        condition: service_healthy
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1))\""]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    networks:
-      - manimcat-network
+    stop_grace_period: 11m
     # Resource limits (adjust based on your needs)
     deploy:
       resources:
@@ -137,10 +98,6 @@ services:
           cpus: '1'
           memory: 2G
 
-networks:
-  manimcat-network:
-    driver: bridge
-
 volumes:
   studio-workspace-data:
     driver: local
@@ -150,7 +107,9 @@ volumes:
     driver: local
   manim-media:
     driver: local
-  redis-data:
+  queue-keys:
+    driver: local
+  embedded-redis:
     driver: local
   video-storage:
     driver: local

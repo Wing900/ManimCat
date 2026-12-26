@@ -14,7 +14,7 @@ interface ResultActionsProps {
   frameRate?: number;
   outputMode: OutputMode;
   isBusy?: boolean;
-  /** Browser takes are preview-only; no MP4 or hardsub artifact exists. */
+  /** BrowserRenderPreview handles local MP4 export. These actions use server artifacts. */
   browserPreview?: boolean;
   onAiModify?: () => void;
   onNewContent?: () => void;

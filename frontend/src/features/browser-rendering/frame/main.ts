@@ -359,6 +359,17 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     return;
   }
   if (!controller) return;
+  if (message.type === 'video:export') {
+    const sessionId = message.sessionId;
+    const send = (result: ArrayBuffer | string) => {
+      if (activeSessionId === sessionId) {
+        post({ v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:result', sessionId, result },
+          typeof result === 'string' ? [] : [result]);
+      }
+    };
+    void controller.exportMp4().then(send, (error) => send(String(error).slice(0, 1000)));
+    return;
+  }
   if (message.type === 'playback:play') controller.play();
   else if (message.type === 'playback:pause') controller.pause();
   else if (message.type === 'playback:seek') controller.seek(message.seconds);

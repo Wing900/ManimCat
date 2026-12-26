@@ -14,7 +14,7 @@ import { createChatCompletionText } from '../openai-stream'
 import { buildCompletionParams } from '../../infrastructure/ai-provider/completion-policy'
 import { JobCancelledError } from '../../shared/errors/errors'
 import { executeAiStageWithTransportRetry } from '../ai-stage-transport-retry'
-import { parseCuePlan, stripCuePlan } from '../narration/cue-plan'
+import { stripCuePlan } from '../narration/cue-plan'
 import type { CuePlan } from '../narration/types'
 
 const logger = createLogger('CodeFromDesignStage')
@@ -61,11 +61,9 @@ export async function generateCodeFromDesignStage(params: CodeFromDesignStagePar
   } = params
 
   try {
-    // The storyboard may carry the narration block; the coder reads it as cue IDs,
-    // never as duplicated raw JSON inside the four storyboard sections.
+    // Only the validated plan supplied by the workflow can enable narration.
     const cuePlan = params.cuePlan
-      ?? (/<cue_plan>/i.test(sceneDesign) ? parseCuePlan(sceneDesign) : undefined)
-    const coderSceneDesign = cuePlan ? stripCuePlan(sceneDesign) : sceneDesign
+    const coderSceneDesign = stripCuePlan(sceneDesign)
     const seed = generateUniqueSeed(`${concept}-${sceneDesign.slice(0, 20)}`)
     const systemPrompt = getRoleSystemPrompt('codeGeneration', promptOverrides)
     const userPrompt = getRoleUserPrompt('codeGeneration', {

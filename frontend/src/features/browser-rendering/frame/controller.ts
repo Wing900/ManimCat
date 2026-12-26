@@ -8,7 +8,7 @@ import {
 } from '../validation';
 import { DirectorClient, type DirectorDone } from '../engine/director-client';
 import { PreviewPlayer } from '../engine/preview-player';
-import { loadAssetBundle, loadNarrationRuntime } from './assets';
+import { loadAssetBundle, loadNarrationRuntime, loadWebEngine } from './assets';
 
 // Frame-side backstops; the host's configurable timers are authoritative.
 const BOOT_TIMEOUT_MS = 5 * 60_000;
@@ -37,6 +37,19 @@ export class FrameController {
   #director: DirectorClient | null = null;
   #player: PreviewPlayer | null = null;
   #audioUnlocked = false;
+  #exporting = false;
+
+  async exportMp4(): Promise<ArrayBuffer> {
+    if (!this.#player || !this.#state.ready || this.#exporting) throw new Error('Preview not ready');
+    this.pause();
+    this.#exporting = true;
+    try {
+      const { width, height } = this.#input.resolution;
+      return await this.#player.exportMp4(width, height, this.#input.frameRate);
+    } finally {
+      this.#exporting = false;
+    }
+  }
   #wantsPlay = false;
   #pendingSeek: number | null = null;
   #disposed = false;
@@ -104,6 +117,7 @@ export class FrameController {
     this.#set({ phase: 'loading', statusText: '正在加载渲染资源…' });
     try {
       const bundle = await loadAssetBundle();
+      const engineAssets = await loadWebEngine(bundle);
       if (this.#disposed || this.#failed) return;
       if (this.#input.narration) {
         this.#runtimeSource = await loadNarrationRuntime(bundle);
@@ -202,7 +216,7 @@ export class FrameController {
           }
         },
         onError: (error) => this.#fail(error),
-      });
+      }, { engineAssets });
       this.#director = director;
       director.boot(bundle.pyodideUrl, bundle.wheels);
     } catch (error) {
@@ -567,6 +581,7 @@ export class FrameController {
   #startProgress(): void {
     if (this.#progressTimer !== undefined) clearInterval(this.#progressTimer);
     this.#progressTimer = setInterval(() => {
+      if (this.#exporting) return;
       if (this.#disposed || this.#failed) return;
       const player = this.#player;
       if (!player) return;

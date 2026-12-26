@@ -44,7 +44,7 @@ type BrowserPreflightUi =
   | { status: 'error'; message: string };
 
 function App() {
-  const { status, result, error, jobId, stage, stageHistory, submittedAt, generate, renderWithCode, modifyWithAI, reset, cancel, cancelAndReset } = useGeneration();
+  const { status, result, error, jobId, stage, stageHistory, submittedAt, generate, renderWithCode, modifyWithAI, acceptBrowserRepair, reset, cancel, cancelAndReset } = useGeneration();
   const { t } = useI18n();
   const [guideForced, setGuideForced] = useState(false);
   const [guideStep, setGuideStep] = useState<GuideStep>('choice');
@@ -473,6 +473,7 @@ function App() {
             onConceptChange={setConcept}
             onSecretStudioOpen={handleOpenStudio}
             onSubmit={handleSubmit}
+            onRepaired={status === 'completed' && !currentCode && !aiModifyOpen ? acceptBrowserRepair : undefined}
             onCodeChange={setCurrentCode}
             onRerender={handleRerender}
             onAiModifyOpen={handleOpenAiModify}

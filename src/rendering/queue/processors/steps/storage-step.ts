@@ -3,6 +3,7 @@
  * 存储任务结果到 Redis
  */
 
+import { MAX_RETRIES } from '../../../../workflow/code-retry/retry-limit'
 import { storeJobResult } from '../../../../infrastructure/redis/job/redis-job-result-store'
 import { ensureJobNotCancelled } from '../../../job/job-cancel'
 import type { RenderResult } from './render-step-types'
@@ -40,6 +41,7 @@ export async function storeResult(
     renderPeakMemoryMB
   } = renderResult
 
+  const canRepair = renderTarget === 'browser' && browserRender && usedAI && MAX_RETRIES > 0
   const normalizedTimings = normalizeTimings(timings)
   const tokenUsage = getCurrentJobTokenUsage()
   await ensureJobNotCancelled(jobId)
@@ -49,7 +51,10 @@ export async function storeResult(
     data: {
       outputMode,
       renderTarget: renderTarget ?? 'cloud',
-      browserRender,
+      browserRender: canRepair ? { ...browserRender, repair: { attempt: 0, limit: MAX_RETRIES } } : browserRender,
+      browserRepairContext: canRepair
+        ? { concept: renderResult.concept, sceneDesign: renderResult.sceneDesign }
+        : undefined,
       videoUrl,
       hardsubUrl,
       imageUrls,

@@ -101,7 +101,7 @@ test('sandbox invocation has mandatory namespaces, no host root, and an explicit
       assert.ok(mountPair(invocation.args, '--ro-bind', directories.inputDirectory, '/input') >= 0)
       assert.ok(mountPair(invocation.args, '--bind', directories.workDirectory, '/work') >= 0)
       assert.ok(mountPair(invocation.args, '--bind', directories.outputDirectory, '/output') >= 0)
-      assert.ok(mountPair(invocation.args, '--ro-bind', runner, '/runner/runner.py') >= 0)
+      assert.ok(mountPair(invocation.args, '--ro-bind', fs.realpathSync(runner), '/runner/runner.py') >= 0)
       assert.ok(invocation.args.includes('ALL'))
       assert.ok(!invocation.args.includes('--share-net'))
 
@@ -411,12 +411,15 @@ test('sandbox blocks host files, secrets, host processes, network and other task
       'with open("/input/allowed.txt", encoding="utf-8") as handle:',
       '    assert handle.read() == "allowed"',
       '',
-      'with open("/proc/net/dev", encoding="utf-8") as handle:',
-      '    rows = handle.read().splitlines()[2:]',
-      'interfaces = [row.split(":", 1)[0].strip() for row in rows if row.split(":", 1)[0].strip() != "lo"]',
+      'interfaces = [name for _, name in socket.if_nameindex() if name != "lo"]',
       'assert not interfaces, f"unexpected network interfaces: {interfaces}"',
-      'with open("/proc/net/route", encoding="utf-8") as handle:',
-      '    assert len(handle.read().splitlines()) <= 1',
+      'if os.path.exists("/proc/net/route"):',
+      '    with open("/proc/net/route", encoding="utf-8") as handle:',
+      '        assert len(handle.read().splitlines()) <= 1',
+      'import ctypes, errno',
+      'libc = ctypes.CDLL(None, use_errno=True)',
+      'assert libc.unshare(0x10000000) == -1, "nested user namespace allowed"',
+      'assert ctypes.get_errno() in (errno.EPERM, errno.ENOSPC, errno.EUSERS)',
       '',
       '# Real connection attempts: the sandbox has no usable network namespace.',
       'for address in ("192.0.2.1", "198.51.100.1"):',

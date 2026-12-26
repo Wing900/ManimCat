@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import type { CustomApiConfig } from '../../../types'
+import { resolveRequestAccessContext } from '../../index'
 import { resolveAccessContext } from '../../application/resolve-access-context'
 import { deriveOwnerId, hashCatKey } from '../../domain/credentials'
 import { createCatKeyRecord, createFakeCatKeyRepository, rejects, run } from '../support/fakes'
@@ -42,6 +43,21 @@ function depsWith(
 }
 
 export async function runResolveAccessContextTests(): Promise<void> {
+  await run('BYOK resolves through the request entry point without Supabase', async () => {
+    const previous = process.env.SUPABASE_URL
+    delete process.env.SUPABASE_URL
+    try {
+      const context = await resolveRequestAccessContext({
+        credential: browserSecretCredential(),
+        requestProviderConfig: BROWSER_CONFIG
+      })
+      assert.equal(context.mode, 'byok')
+      assert.equal(context.providerConfig?.model, BROWSER_CONFIG.model)
+    } finally {
+      if (previous !== undefined) process.env.SUPABASE_URL = previous
+    }
+  })
+
   await run('an active CatKey resolves to the server upstream', async () => {
     const credential = catKeyCredential()
     const record = createCatKeyRecord({ keyHash: hashCatKey(credential) })

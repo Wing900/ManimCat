@@ -117,6 +117,32 @@ export class PreviewPlayer {
     return pixels;
   }
 
+  async exportMp4(width: number, height: number, fps: number): Promise<ArrayBuffer> {
+    const player = this.#player;
+    if (!player || this.#disposed) throw new Error('Preview unavailable');
+    // render_image owns a mutable WASM borrow until the GPU readback completes.
+    // Suspend all event/RAF access and defer free() until that borrow is released.
+    player.pause();
+    this.#connection.abort();
+    clearTimeout(this.#timer);
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#player = null;
+    try {
+      const { encodeMp4 } = await import('./export-mp4');
+      return await encodeMp4(player, width, height, fps, this.takeSound, () => this.#disposed);
+    } finally {
+      if (this.#disposed) {
+        player.free();
+      } else {
+        this.#player = player;
+        this.#connection = new AbortController();
+        this.#wire(this.#connection.signal);
+        this.#after();
+      }
+    }
+  }
+
   get takeSoundCount(): number {
     return this.#inspector.soundCount;
   }

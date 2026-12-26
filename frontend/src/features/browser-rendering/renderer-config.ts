@@ -15,7 +15,10 @@ export type BrowserRendererConfig =
  * value makes browser rendering unavailable; it never falls back to cloud silently.
  */
 export function resolveBrowserRendererConfig(): BrowserRendererConfig {
-  const raw = String(import.meta.env.VITE_BROWSER_RENDERER_URL ?? '').trim();
+  const runtime = typeof document !== 'undefined'
+    ? document.head?.querySelector<HTMLMetaElement>('meta[name="manimcat-renderer"]')?.content
+    : undefined;
+  const raw = (runtime ? decodeURIComponent(runtime) : String(import.meta.env.VITE_BROWSER_RENDERER_URL ?? '')).trim();
   if (!raw) {
     return {
       available: false,

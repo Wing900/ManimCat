@@ -20,7 +20,7 @@ interface FakeRequest {
 }
 
 interface FakeChunk {
-  choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>
+  choices?: Array<{ delta?: { content?: string | { type: string; text?: string }[]; reasoning_content?: string } }>
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
 }
 
@@ -77,7 +77,7 @@ function makeApiError(message: string, status = 400): Error {
   return err
 }
 
-const baseRequest = {
+const baseRequest: Parameters<typeof createChatCompletionText>[1] = {
   model: 'deepseek-v4.1-flash',
   messages: [
     { role: 'system', content: 'you are a coder' },
@@ -102,7 +102,7 @@ test('follow-up triggers when stream emits only reasoning_content and returns th
     })
   })
 
-  const result = await createChatCompletionText(client, baseRequest as any, { usageLabel: 'code-generation-1' })
+  const result = await createChatCompletionText(client, baseRequest, { usageLabel: 'code-generation-1' })
 
   assert.equal(result.content, 'from manim import *\nclass MainScene(Scene): ...')
   assert.equal(result.mode, 'stream')
@@ -130,7 +130,7 @@ test('follow-up is not triggered when the stream already produced content', asyn
     followup: () => ({ choices: [{ message: { content: 'should not be used' } }] })
   })
 
-  const result = await createChatCompletionText(client, baseRequest as any)
+  const result = await createChatCompletionText(client, baseRequest)
 
   assert.equal(result.content, 'final answer')
   assert.equal(result.mode, 'stream')
@@ -158,7 +158,7 @@ test('strategy B rejecting reasoning_content param falls back to strategy A', as
     }
   })
 
-  const result = await createChatCompletionText(client, baseRequest as any)
+  const result = await createChatCompletionText(client, baseRequest)
 
   assert.equal(result.content, 'final code from strategy A')
   assert.equal(result.followupApplied, true)
@@ -176,7 +176,7 @@ test('when both strategy B and strategy A return empty content, the original emp
     followup: () => ({ choices: [{ message: { content: '' } }] })
   })
 
-  const result = await createChatCompletionText(client, baseRequest as any)
+  const result = await createChatCompletionText(client, baseRequest)
 
   assert.equal(result.content, '')
   assert.equal(result.followupApplied, undefined)
@@ -191,7 +191,19 @@ test('a non-param API error from strategy B is rethrown, not swallowed', async (
   })
 
   await assert.rejects(
-    () => createChatCompletionText(client, baseRequest as any),
+    () => createChatCompletionText(client, baseRequest),
     /rate limit exceeded/
   )
+})
+test('typed stream parts keep answer text in order and exclude non-text blocks', async () => {
+  const { client, calls } = buildClient({
+    streamChunks: [
+      { choices: [{ delta: { content: [{ type: 'thinking' }, { type: 'text', text: 'first ' }] } }] },
+      { choices: [{ delta: { content: 'second' } }] }
+    ],
+    followup: () => new Error('Unexpected follow-up')
+  })
+  const result = await createChatCompletionText(client, baseRequest)
+  assert.equal(result.content, 'first second')
+  assert.equal(calls.length, 1)
 })

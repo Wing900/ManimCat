@@ -128,6 +128,7 @@ export interface DisposeMessage {
 export type ParentToFrame =
   | StartMessage
   | ImageStartMessage
+  | { v: typeof BROWSER_RENDER_PROTOCOL_VERSION; type: 'video:export'; sessionId: string }
   | PlayMessage
   | PauseMessage
   | SeekMessage
@@ -209,6 +210,7 @@ export interface ImageCompleteMessage {
 }
 
 export type FrameToParent =
+  | { v: typeof BROWSER_RENDER_PROTOCOL_VERSION; type: 'video:result'; sessionId: string; result: ArrayBuffer | string }
   | FrameReadyMessage
   | StateMessage
   | ProgressMessage
@@ -461,6 +463,8 @@ export function parseParentMessage(data: unknown): ParseResult<ParentToFrame> {
         },
       };
     }
+    case 'video:export':
+      return { ok: true, value: { v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export', sessionId: data.sessionId } };
     case 'playback:play':
       return {
         ok: true,
@@ -512,6 +516,16 @@ export function parseFrameMessage(data: unknown): ParseResult<FrameToParent> {
   }
   if (!validSession(data.sessionId)) return { ok: false, reason: 'invalid sessionId' };
   switch (data.type) {
+    case 'video:result': {
+      const result = data.result;
+      if (typeof result !== 'string' && !(result instanceof ArrayBuffer)) return { ok: false, reason: 'invalid MP4 payload' };
+      if (typeof result === 'string' ? result.length > 1000 :
+        result.byteLength < 12 ||
+        new DataView(result).getUint32(4) !== 0x66747970) {
+        return { ok: false, reason: 'invalid MP4 export' };
+      }
+      return { ok: true, value: { v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:result', sessionId: data.sessionId, result } };
+    }
     case 'session:state':
       if (!isRenderSessionState(data.state) || data.state.sessionId !== data.sessionId) {
         return { ok: false, reason: 'invalid state payload' };

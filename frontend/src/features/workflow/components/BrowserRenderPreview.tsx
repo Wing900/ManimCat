@@ -1,3 +1,4 @@
+import { useBrowserRepair, type BrowserRepairProps } from '../hooks/useBrowserRepair';
 import { useState } from 'react';
 import { useI18n } from '../../../shared/i18n/index';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
@@ -8,7 +9,7 @@ import type {
 } from '../../../shared/types/api';
 import { useBrowserRenderPreview } from '../hooks/useBrowserRenderPreview';
 
-interface BrowserRenderPreviewProps {
+interface BrowserRenderPreviewProps extends BrowserRepairProps {
   jobId: string;
   payload: BrowserRenderVideoPreparedPayload;
   renderTarget: RenderTarget;
@@ -22,16 +23,16 @@ function formatTime(seconds: number | null): string {
 }
 
 /**
- * The browser take's preview surface. It owns no server generation: if local rendering
- * fails, the prepared payload stays in the result and the retry button remounts the
- * runtime with exactly that payload.
+ * AI repair may replace a failed scene. The manual retry button only remounts
+ * the existing payload locally, without asking the model again.
  */
 export function BrowserRenderPreview(props: BrowserRenderPreviewProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <BrowserRenderPreviewRun
-      key={`${props.jobId}:${attempt}`}
+      key={`${props.jobId}:${props.payload.repair?.attempt ?? 0}:${attempt}`}
       {...props}
+      onRepaired={attempt === 0 ? props.onRepaired : undefined}
       onRetry={() => setAttempt((current) => current + 1)}
     />
   );
@@ -45,6 +46,7 @@ function BrowserRenderPreviewRun({
   jobId,
   payload,
   renderTarget,
+  onRepaired,
   onRetry,
 }: BrowserRenderPreviewRunProps) {
   const { t } = useI18n();
@@ -55,11 +57,39 @@ function BrowserRenderPreviewRun({
     error,
     configFailure,
     capabilityFailure,
+    exportMp4,
     play,
     pause,
     seek,
   } = useBrowserRenderPreview(jobId, payload, renderTarget);
 
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  async function download() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const data = await exportMp4();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([data], { type: 'video/mp4' }));
+      link.download = 'ManimCat.mp4';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch (reason) {
+      setExportError(String(reason));
+    } finally {
+      setExporting(false);
+    }
+  }
+  const repair = useBrowserRepair(jobId, payload, status === 'error' ? error : null, onRepaired);
+  if (repair.pending && payload.repair) {
+    return (
+      <div role="status" className="rounded-xl bg-bg-secondary/40 p-6 text-center text-sm">
+        {t('result.browser.repairing', { attempt: payload.repair.attempt + 1, limit: payload.repair.limit })}
+        <button type="button" className="ml-3 underline" onClick={repair.cancel}>{t('common.cancel')}</button>
+      </div>
+    );
+  }
   const loading =
     status === 'checking' ||
     status === 'mounting' ||
@@ -88,6 +118,9 @@ function BrowserRenderPreviewRun({
 
   return (
     <div className="w-full">
+      {repair.failed || repair.exhausted ? (
+        <p role="status" className="mb-2 text-sm">{t(repair.exhausted ? 'result.browser.repairLimit' : 'result.browser.repairFailed')}</p>
+      ) : null}
       <p className="mb-2 text-[11px] leading-relaxed text-text-secondary/55">
         {t('result.browser.prepared')}
       </p>
@@ -151,16 +184,11 @@ function BrowserRenderPreviewRun({
       </div>
 
       {isReady ? (
-        <p className="mt-2 text-center text-[11px] leading-relaxed text-text-secondary/55">
-          {t('result.browser.previewOnly')}
-        </p>
-      ) : null}
-
-      {isReady ? (
         <div className="mt-3 flex flex-col gap-2 rounded-xl bg-bg-secondary/35 px-4 py-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
+              disabled={exporting}
               onClick={isPlaying ? pause : play}
               aria-label={isPlaying ? t('result.browser.pause') : t('result.browser.play')}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink/70 text-white transition-opacity hover:opacity-90"
@@ -178,6 +206,7 @@ function BrowserRenderPreviewRun({
             </button>
 
             <input
+              disabled={exporting}
               type="range"
               min={0}
               max={duration && duration > 0 ? duration : 1}
@@ -199,6 +228,11 @@ function BrowserRenderPreviewRun({
                 ? t('result.browser.narrationIncluded')
                 : t('result.browser.narrationNone')}
             </span>
+            <button type="button" onClick={download} disabled={exporting}
+              className="ml-auto rounded-full bg-ink/80 px-4 py-2 text-white disabled:opacity-60">
+              {exporting ? t('result.browser.exporting') : t('result.browser.export')}
+            </button>
+            {exportError && <span role="alert" className="w-full break-words text-red-600">{exportError}</span>}
             {sessionState?.audio === 'locked' ? (
               <span className="text-amber-600 dark:text-amber-400">
                 {t('result.browser.audioLocked')}

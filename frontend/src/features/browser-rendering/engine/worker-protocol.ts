@@ -74,8 +74,6 @@ export interface WorkerEngineMessage {
   bootToken: string;
   cjk: boolean;
   engine: {
-    js: string;
-    wasm: Uint8Array<ArrayBuffer>;
     fonts: Uint8Array<ArrayBuffer>[];
   };
 }

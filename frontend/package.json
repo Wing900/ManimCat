@@ -19,6 +19,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "jszip": "^3.10.1",
     "katex": "^0.16.42",
+    "mediabunny": "1.66.8",
     "perfect-freehand": "^1.2.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

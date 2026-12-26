@@ -70,7 +70,9 @@ function requireSupabaseRepositories(): AccessRepositories {
 
 export function resolveRequestAccessContext(input: ResolveAccessContextInput): Promise<AccessContext> {
   return resolveAccessContext(input, {
-    catKeyRepository: requireSupabaseRepositories().catKeyRepository,
+    get catKeyRepository() {
+      return requireSupabaseRepositories().catKeyRepository
+    },
     readCatKeyUpstreamConfig
   })
 }

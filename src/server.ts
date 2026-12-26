@@ -62,11 +62,11 @@ async function startServer(): Promise<void> {
     // Rendering is only allowed through bubblewrap. Check the kernel/container
     // capability before opening the listener so a server that cannot isolate
     // submitted Python never accepts render traffic. Browser-only deployments,
-    // which skip the outer user namespace explicitly, keep every server render
+    // which explicitly reject server renders, keep every server render
     // path fail-closed but do not require the startup probe to succeed.
     if (isBrowserOnlyDeployment()) {
       appLogger.warn(
-        'Browser-only deployment: container user namespace disabled; server-side rendering will fail closed.'
+        'Browser-only deployment: server-side rendering disabled.'
       )
     } else {
       assertSandboxAvailable()

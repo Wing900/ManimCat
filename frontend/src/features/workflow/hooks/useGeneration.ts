@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { generateAnimation, getJobStatus, cancelJob, modifyAnimation } from '../../../infrastructure/api/api';
 import { loadPrompts } from '../../prompts/hooks/usePrompts';
-import type { GenerateRequest, GenerateResponse, JobResult, JobStageHistoryEntry, ProcessingStage, ModifyRequest } from '../../../shared/types/api';
+import type { BrowserRepairResult, GenerateRequest, GenerateResponse, JobResult, JobStageHistoryEntry, ProcessingStage, ModifyRequest } from '../../../shared/types/api';
 import { useI18n } from '../../../shared/i18n/index';
 import { localizeApiMessage } from '../../../shared/i18n/runtime';
 
@@ -18,6 +18,7 @@ interface UseGenerationReturn {
   generate: (request: GenerateRequest) => Promise<void>;
   renderWithCode: (request: GenerateRequest & { code: string }) => Promise<void>;
   modifyWithAI: (request: ModifyRequest) => Promise<void>;
+  acceptBrowserRepair: (update: BrowserRepairResult) => void;
   reset: () => void;
   cancel: () => void;
   cancelAndReset: () => void;
@@ -289,6 +290,14 @@ export function useGeneration(): UseGenerationReturn {
     );
   }, [submitGeneration, t]);
 
+  const acceptBrowserRepair = useCallback((update: BrowserRepairResult) => {
+    setResult((current) => {
+      if (current?.jobId !== update.jobId || current.render_target !== 'browser' ||
+          current.browser_render?.repair?.attempt !== (update.browser_render.repair?.attempt ?? 0) - 1) return current;
+      return { ...current, ...update };
+    });
+  }, []);
+
   const reset = useCallback(() => {
     clearPolling();
     pollSessionRef.current += 1;
@@ -363,6 +372,7 @@ export function useGeneration(): UseGenerationReturn {
     generate,
     renderWithCode,
     modifyWithAI,
+    acceptBrowserRepair,
     reset,
     cancel,
     cancelAndReset,

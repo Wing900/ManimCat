@@ -11,10 +11,9 @@ import { extractErrorContext, extractErrorMessage, getErrorType } from './utils'
 import { retryCodeGeneration } from './code-generation'
 import { JobCancelledError } from '../../shared/errors/errors'
 import { classifyRenderFailure } from './render-failure-policy'
+import { MAX_RETRIES } from './retry-limit'
 
 const logger = createLogger('CodeRetryManager')
-
-const MAX_RETRIES = parseInt(process.env.CODE_RETRY_MAX_RETRIES || '6', 10)
 
 export function createRetryContext(
   concept: string,

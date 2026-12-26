@@ -11,6 +11,7 @@ import { ResultActions } from './ResultActions';
 import {
   isBrowserImagePayload,
   isBrowserVideoPayload,
+  type BrowserRepairResult,
   type BrowserRenderPreparedPayload,
   type OutputMode,
   type Quality,
@@ -30,6 +31,7 @@ interface ResultSectionProps {
   renderQuality: string;
   quality?: Quality;
   frameRate?: number;
+  onRepaired?: (result: BrowserRepairResult) => void;
   onCodeChange?: (code: string) => void;
   onRerender?: (quality?: Quality, frameRate?: number, burnSubtitles?: boolean) => void;
   onAiModify?: () => void;
@@ -49,6 +51,7 @@ export const ResultSection = memo(function ResultSection({
   renderQuality,
   quality,
   frameRate,
+  onRepaired,
   onCodeChange,
   onRerender,
   onAiModify,
@@ -78,6 +81,8 @@ export const ResultSection = memo(function ResultSection({
           isBrowserImage ? (
             isBrowserImagePayload(browserRender) && jobId ? (
               <BrowserImageResult
+                key={jobId}
+                onRepaired={codeModalOpen || isBusy ? undefined : onRepaired}
                 jobId={jobId}
                 payload={browserRender}
                 renderTarget={renderTarget}
@@ -95,6 +100,8 @@ export const ResultSection = memo(function ResultSection({
         ) : isBrowserTake ? (
           isBrowserVideoPayload(browserRender) && jobId ? (
             <BrowserRenderPreview
+              key={jobId}
+              onRepaired={codeModalOpen || isBusy ? undefined : onRepaired}
               jobId={jobId}
               payload={browserRender}
               renderTarget={renderTarget}

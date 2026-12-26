@@ -1,3 +1,4 @@
+import { useBrowserRepair, type BrowserRepairProps } from '../hooks/useBrowserRepair';
 import { useState } from 'react';
 import { useI18n } from '../../../shared/i18n/index';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
@@ -9,7 +10,7 @@ import type {
 import { ImagePreview } from './ImagePreview';
 import { useBrowserImageRender } from '../hooks/useBrowserImageRender';
 
-interface BrowserImageResultProps {
+interface BrowserImageResultProps extends BrowserRepairProps {
   jobId: string;
   payload: BrowserRenderImagePreparedPayload;
   renderTarget: RenderTarget;
@@ -25,8 +26,9 @@ export function BrowserImageResult(props: BrowserImageResultProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <BrowserImageResultRun
-      key={`${props.jobId}:${props.renderTarget}:${props.payload.blocks.map((block) => block.index).join('-')}:${props.payload.resolution.width}x${props.payload.resolution.height}:${props.payload.frameRate}:${attempt}`}
+      key={`${props.jobId}:${props.payload.repair?.attempt ?? 0}:${props.renderTarget}:${props.payload.blocks.map((block) => block.index).join('-')}:${props.payload.resolution.width}x${props.payload.resolution.height}:${props.payload.frameRate}:${attempt}`}
       {...props}
+      onRepaired={attempt === 0 ? props.onRepaired : undefined}
       onRetry={() => setAttempt((current) => current + 1)}
     />
   );
@@ -40,6 +42,7 @@ function BrowserImageResultRun({
   jobId,
   payload,
   renderTarget,
+  onRepaired,
   onRetry,
 }: BrowserImageResultRunProps) {
   const { t } = useI18n();
@@ -53,6 +56,15 @@ function BrowserImageResultRun({
     capabilityFailure,
   } = useBrowserImageRender(jobId, payload, renderTarget);
 
+  const repair = useBrowserRepair(jobId, payload, status === 'error' ? error : null, onRepaired);
+  if (repair.pending && payload.repair) {
+    return (
+      <div role="status" className="rounded-xl bg-bg-secondary/40 p-6 text-center text-sm">
+        {t('result.browser.repairing', { attempt: payload.repair.attempt + 1, limit: payload.repair.limit })}
+        <button type="button" className="ml-3 underline" onClick={repair.cancel}>{t('common.cancel')}</button>
+      </div>
+    );
+  }
   const loading =
     status === 'checking' ||
     status === 'mounting' ||
@@ -86,6 +98,9 @@ function BrowserImageResultRun({
 
   return (
     <div className="w-full">
+      {repair.failed || repair.exhausted ? (
+        <p role="status" className="mb-2 text-sm">{t(repair.exhausted ? 'result.browser.repairLimit' : 'result.browser.repairFailed')}</p>
+      ) : null}
       <div
         ref={containerRef}
         aria-hidden="true"

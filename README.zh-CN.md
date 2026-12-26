@@ -4,7 +4,7 @@
 
 <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=455A64&height=120&section=header" alt="" />
 
-<p><img src="public/logo.svg" width="200" alt="ManimCat Logo" /></p>
+<p><img src="frontend/public/logo.svg" width="200" alt="ManimCat Logo" /></p>
 <p><img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Animals/Paw%20Prints.png" width="40" alt="paws" /></p>
 
 <h1><img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=40&duration=3000&pause=1000&color=455A64&center=true&vCenter=true&width=435&lines=ManimCat+%F0%9F%90%BE" width="435" alt="ManimCat" /></h1>
@@ -200,25 +200,40 @@ flowchart LR
 
 ## 部署
 
-### 渲染隔离运行要求
+### 单镜像启动
 
-ManimGX 与 Matplotlib 提交代码统一通过 Bubblewrap 执行，隔离失败时拒绝执行。Docker 镜像使用 `tini -g` 转发停机信号，并通过 `unshare` 创建私有 User / Mount / PID Namespace，使 `--disable-userns` 仅修改私有命名空间中的设置；宿主机 UID 保持为 `node`（1000）。
+同一份 Dockerfile 供 Compose 和 Hugging Face Spaces 使用。Bun 1.5 在构建时编译后端，Vite 构建前端。运行时无需 Node.js、npm 或 Rust。镜像保留 MiniLM、Python、ManimGX、Matplotlib、FFmpeg 和浏览器引擎。启动器等待内置 Redis 就绪后启动 API，退出时先等待 API 结束。
 
-请使用仓库的 Docker Compose 配置：它同时设置 `no-new-privileges` 与 `config/docker/render-sandbox-seccomp.json`。直接执行 `docker run` 时，也需传入 `--security-opt no-new-privileges:true` 和 `--security-opt seccomp=<该配置文件路径>`。默认 Docker 策略、部分 AppArmor 策略及部分 Hugging Face Spaces 环境会阻止必要的 namespace 操作，此时镜像启动失败；禁止通过特权容器、全局关闭安全策略或 unconfined 配置绕过。
+在允许非特权用户命名空间的 Linux 上运行。启用 AppArmor 的主机须先加载仓库中的专用配置。若宿主没有 AppArmor，从本机 Compose 配置中去掉对应的 apparmor 行。保留 seccomp 和 no-new-privileges，禁止特权容器和 unconfined。默认启动探测失败时拒绝提供服务。
 
-Seccomp Profile 基于 Docker v28 默认配置，运行环境需使用兼容的 Docker/libseccomp；启用 AppArmor 的宿主机还需允许所需操作的受限策略。渲染进程无网络，仅能访问只读运行库、输入及任务私有输出。本次隔离未新增 CPU、内存、磁盘或进程数量配额，请在容器或宿主机配置资源限制。
+```bash
+# Linux with AppArmor
+sudo apparmor_parser -r config/docker/manimcat.apparmor
+# For Colima use this instead, from a directory mounted at the same path in the VM
+# colima ssh -- sudo apparmor_parser -r "$PWD/config/docker/manimcat.apparmor"
+docker compose up -d --build --wait
+docker compose exec manimcat /app/manimcat --check-model
+```
+
+打开 http://127.0.0.1:3000 。localhost:3000 专供隔离渲染页面使用。通过设置选择本机或服务器渲染。浏览器需要 WebGPU，导出 MP4 需要 WebCodecs 的 H.264 编码支持。若设备不支持，可以手动选择服务器。
+
+生产环境将两个 HTTPS 主机名转发到同一容器的 7860 端口，保留 Host。设置 `BROWSER_RENDERER_MAIN_ORIGIN=https://app.example.org`、`BROWSER_RENDERER_HOST=render.example.org`、`BROWSER_RENDERER_URL=https://render.example.org/renderer`。渲染源不得获得主站 Cookie。只将公开 URL 注入页面。ONNX 从镜像只读目录加载配套的模块与 WASM，请勿将可写卷挂到代码或依赖目录。
+
+升级前排空任务、停止旧服务并备份数据卷。新卷 `embedded-redis` 独占挂载到 `/data/redis`，只监听容器回环地址，旧 Redis 数据不会自动迁移。需要沿用旧数据时可用运行时变量 `REDIS_HOST` 连接原 Redis，启动器会跳过内置实例。不要让多个进程共写一份 Redis 目录。回退时使用原镜像、原 Compose 配置和备份卷。不要执行 `down -v`。
+
+Bull 入队前会加密上游配置。请将 `queue-keys` 私有卷和 Redis 分开备份。若多个实例共享外部队列，须通过密钥配置给每个实例提供相同的 `MANIMCAT_QUEUE_KEY`，使用 32 个随机字节的 64 位十六进制表示。任务排空前保持密钥不变。本地开发使用 Git 忽略的 `.manimcat-queue-key`。加密仅覆盖新入队的任务，旧快照和日志仍须单独保护。
+
+浏览器渲染 AI 生成的场景时，如果场景代码报错，应用会把异常摘要和行号发给后端。后端使用已保存的任务源码和当前模型连接申请补丁，浏览器再在本机渲染。视频和图片共享这套机制。每个任务默认最多自动修复 6 轮，可用 `CODE_RETRY_MAX_RETRIES` 调整，设为 0 可关闭。每轮可能调用模型多次并产生费用，可在界面取消。手动编辑后重新提交的代码不自动修复。“在本机重试”仅重新执行已有代码。
 
 ### Hugging Face Spaces（Docker）
 
-使用仓库的 `Dockerfile`，监听端口为 `7860`。容器启动脚本会启动内置 Redis，无需在 Space 中运行 Docker Compose。
-
-如果宿主机禁止非特权 user namespace（例如 Hugging Face Spaces 的 Docker 运行时），可设置 `MANIMCAT_CONTAINER_SANDBOX=disabled` 以 browser-only 模式启动。该开关显式跳过外层 user namespace；服务端渲染沙箱仍然强制存在并 fail-closed，因此 cloud rendering 不可用。需要服务端渲染时，请使用支持该 namespace 策略的 Linux 主机与 Compose 配置。
+设置端口 7860。若平台禁止用户命名空间，可明确设置 `MANIMCAT_CONTAINER_SANDBOX=disabled`，此时服务端拒绝渲染。仍须为浏览器引擎提供独立来源，并用 Space 的实际来源配置嵌入权限。先直接访问 Space 应用域名验证，嵌套 iframe 还受所有上层页面的权限限制。
 
 在 Space 的 Settings 中配置环境变量；敏感值放入 Secrets，勿写入仓库、Dockerfile 或前端：
 
 | 配置 | 用途 |
 | --- | --- |
-| `MANIMCAT_CONTAINER_SANDBOX=disabled` | HF browser-only 部署：跳过外层 namespace；服务端渲染保持不可用 |
+| `MANIMCAT_CONTAINER_SANDBOX=disabled` | HF browser-only 部署：服务端渲染保持不可用 |
 | `STUDIO_DATA_MODE=client` | 单实例、浏览器保存会话的部署方式 |
 | `STUDIO_EVENT_TRANSPORT=redis`、`STUDIO_RUN_COORDINATION=redis` | 事件推送与运行协调 |
 | `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY` | 启用 CatKey 时校验密钥、记录用量；Service Role Key 仅供后端使用 |
@@ -228,9 +243,7 @@ BYOK 用户在页面设置自己的上游。若需要服务端保存 Studio 会�
 
 生产环境模板位于 [`config/deploy/production.env.example`](config/deploy/production.env.example)。使用 Compose 时，可复制为本地 `.env` 并补齐所需配置；复制模板不会自动配置 Space Settings。
 
-仓库另外提供 `docker-compose.yml`：Redis 作为独立服务，应用以 `node dist/server.js` 启动，宿主端口用 `MANIMCAT_PUBLISHED_PORT` 指定，支持 `--scale` 多副本。
-
-同步到 Space 前，先将需要发布的改动提交到 `main`，再运行可移植发布脚本：
+同步到 Space 前，先安装 Git LFS 并确认目标 remote 地址。将需要发布的改动提交到 `main`，再运行可移植发布脚本：
 
 ```bash
 bash scripts/sync-space.sh
@@ -242,7 +255,6 @@ bash scripts/sync-space.sh
 
 - 未配置持久存储时，将容器中的视频、工作区和 Redis 数据视为临时数据，重建后可能丢失；数据库保存会话不等于保存视频文件。
 - 上线前运行 `npm audit --omit=dev` 并处理安全告警。启动后检查 `/health`，再验证真实模型调用与视频播放。
-- 本地 Docker 已验证网页、Manim（Typst 排版，无外部 TeX 依赖）、中文、Matplotlib、MiniLM 推理、Edge TTS 合成与字幕烧录；HF 线上运行、CatKey 与 Supabase 联调仍需部署后验证。
 
 ## 与原项目的关系
 

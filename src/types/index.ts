@@ -51,6 +51,8 @@ export interface BrowserRenderImageBlock {
 }
 
 interface BrowserRenderPreparedBase {
+  /** Present only for AI-produced sources. No provider credentials cross into the frame. */
+  repair?: { attempt: number; limit: number }
   frameRate: number
   resolution: { width: number; height: number }
   quality: VideoQuality
@@ -237,6 +239,7 @@ export interface CompletedJobResult {
     tokenUsage?: JobTokenUsageSummary
     /** Present only for renderTarget === 'browser'; no MP4 is required or implied. */
     browserRender?: BrowserRenderPreparedPayload
+    browserRepairContext?: { concept: string; sceneDesign?: string }
   }
   timestamp: number
 }

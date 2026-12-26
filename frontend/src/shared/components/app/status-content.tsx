@@ -1,3 +1,4 @@
+import type { BrowserRepairResult } from '../../types/api';
 import type { StudioKind } from '../../../features/studio/protocol/studio-agent-types';
 import { InputForm } from '../../../features/workflow/components/InputForm';
 import { LoadingSpinner } from '../LoadingSpinner';
@@ -30,6 +31,7 @@ interface StatusContentProps {
   browserPreflightStatus?: 'idle' | 'checking' | 'error';
   browserPreflightMessage?: string | null;
   onSubmit: (data: LastRequest) => void;
+  onRepaired?: (result: BrowserRepairResult) => void;
   onCodeChange: (code: string) => void;
   onRerender: (quality?: Quality, frameRate?: number, burnSubtitles?: boolean) => void;
   onAiModifyOpen: () => void;
@@ -71,6 +73,7 @@ export function StatusContent({
   browserPreflightStatus = 'idle',
   browserPreflightMessage = null,
   onSubmit,
+  onRepaired,
   onCodeChange,
   onRerender,
   onAiModifyOpen,
@@ -118,6 +121,7 @@ export function StatusContent({
         currentCode={currentCode}
         lastRequest={lastRequest}
         isBusy={isBusy}
+        onRepaired={onRepaired}
         onCodeChange={onCodeChange}
         onRerender={onRerender}
         onAiModifyOpen={onAiModifyOpen}
@@ -154,6 +158,7 @@ export function StatusContent({
             currentCode={currentCode}
             lastRequest={lastRequest}
             isBusy={isBusy}
+            onRepaired={onRepaired}
             onCodeChange={onCodeChange}
             onRerender={onRerender}
             onAiModifyOpen={onAiModifyOpen}
@@ -206,6 +211,7 @@ interface ResultContentProps {
   currentCode: string;
   lastRequest: LastRequest | null;
   isBusy: boolean;
+  onRepaired?: (result: BrowserRepairResult) => void;
   onCodeChange: (code: string) => void;
   onRerender: (quality?: Quality, frameRate?: number, burnSubtitles?: boolean) => void;
   onAiModifyOpen: () => void;
@@ -217,6 +223,7 @@ function ResultContent({
   currentCode,
   lastRequest,
   isBusy,
+  onRepaired,
   onCodeChange,
   onRerender,
   onAiModifyOpen,
@@ -241,6 +248,7 @@ function ResultContent({
         renderQuality={result.render_quality || ''}
         quality={lastRequest?.quality}
         frameRate={lastRequest?.videoConfig?.frameRate}
+        onRepaired={onRepaired}
         onCodeChange={onCodeChange}
         onRerender={onRerender}
         onAiModify={onAiModifyOpen}

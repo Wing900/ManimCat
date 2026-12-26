@@ -249,6 +249,13 @@ export interface JobResult {
   cancel_reason?: string;
 }
 
+export interface BrowserRepairResult {
+  jobId: string;
+  code: string;
+  browser_render: BrowserRenderPreparedPayload;
+  token_usage?: JobTokenUsageSummary;
+}
+
 export interface QueueStats {
   waiting: number;
   active: number;
@@ -287,6 +294,8 @@ export interface BrowserRenderImageBlock {
 }
 
 interface BrowserRenderPreparedBase {
+  /** Present only for AI-produced sources. No provider credentials cross into the frame. */
+  repair?: { attempt: number; limit: number };
   frameRate: number;
   resolution: { width: number; height: number };
   quality: Quality;

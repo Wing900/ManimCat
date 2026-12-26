@@ -8,7 +8,8 @@ import { redisClient, REDIS_KEYS, generateRedisKey } from '../config'
 import { videoQueue } from '../../../rendering/queue/bull-config'
 import type { JobResult } from '../../../rendering/job/job-types'
 import type { StoreJobResultOutcome } from '../../../rendering/job/job-types'
-import type { JobTimings } from '../../../types'
+import { ConflictError } from '../../../shared/errors/errors'
+import type { CompletedJobResult, JobTimings } from '../../../types'
 
 const RESULT_TTL_SECONDS = 7 * 24 * 60 * 60 // 7 days
 
@@ -145,4 +146,19 @@ export async function getBullJobStatus(jobId: string): Promise<'waiting' | 'acti
   } catch {
     return null
   }
+}
+
+// Replace only the expected browser revision, preserving the original expiry.
+// Keep the JSON serialization in JS so empty lists don't become Lua objects.
+export async function saveBrowserRepair(jobId: string, next: CompletedJobResult, attempt: number) {
+  const updated = await redisClient.eval(`
+    local raw = redis.call('GET', KEYS[1])
+    if not raw then return 0 end
+    local result = cjson.decode(raw)
+    if result.status ~= 'completed' or result.data.renderTarget ~= 'browser'
+       or result.data.browserRender.repair.attempt ~= tonumber(ARGV[1]) then return 0 end
+    redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+    return 1
+  `, 1, generateRedisKey(REDIS_KEYS.JOB_RESULT, jobId), attempt - 1, JSON.stringify(next))
+  if (updated !== 1) throw new ConflictError('Browser job changed during repair')
 }

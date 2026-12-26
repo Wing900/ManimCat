@@ -21,8 +21,8 @@ player face (controls, timeline, help, captions, status) over the film, and `fil
 reports [width, height]. A canvas screenshot therefore cannot be a clean image and cannot be
 made clean by cropping without losing scene content.
 
-The patch adds `Player.render_image(width, height)`:
-- shows the finished take's closing frame (the frame recorded after `Scene.tear_down`);
+The patch adds `Player.render_image(width, height, seconds?)`:
+- samples the requested time for MP4 export, or shows the finished take's closing frame (the frame recorded after `Scene.tear_down`);
 - encodes the take's film views at exactly the requested take size;
 - copies the film color texture into a dedicated MAP_READ buffer, never the surface;
 - maps that buffer asynchronously and returns raw RGBA bytes;

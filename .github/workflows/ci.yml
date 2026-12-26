@@ -21,7 +21,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -29,6 +29,9 @@ jobs:
 
       - name: Type-check backend
         run: npm run build:backend
+
+      - name: Test access control
+        run: npm run test:access
 
       - name: Test Studio agent
         run: npm run test:studio-agent
@@ -51,7 +54,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -59,7 +62,7 @@ jobs:
         run: npm ci
 
       - name: Type-check frontend
-        run: npx tsc --noEmit
+        run: npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.browser-rendering.json --noEmit
 
       - name: Test frontend
         run: npm test -- --run

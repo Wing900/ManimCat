@@ -24,7 +24,7 @@
  
 +    /// Encode the shown, finished take's final frame (the closing frame after `tear_down`)
 +    /// at exactly `width` x `height`. The caller maps `buffer` and reads `pixels` bytes.
-+    pub(crate) fn encode_image(&mut self, gpu: &mut Gpu, width: u32, height: u32) -> Result<ImageEncoding, String> {
++    pub(crate) fn encode_image(&mut self, gpu: &mut Gpu, width: u32, height: u32, seconds: Option<f64>) -> Result<ImageEncoding, String> {
 +            // A completed take replaces the shown one; a failed one is dropped by `show`.
 +            self.show(f64::INFINITY);
 +            let Some(t) = self.shown.as_mut() else { return Err("the scene produced no take".into()) };
@@ -33,7 +33,7 @@
 +            if t.size != (width, height) {
 +                return Err(format!("the take is {}x{}, not the requested {width}x{height}", t.size.0, t.size.1));
 +            }
-+            let Some(at) = t.shot(t.frame(f64::INFINITY)) else { return Err("the take has no recorded frames".into()); };
++            let Some(at) = t.shot(t.frame(seconds.unwrap_or(f64::INFINITY))) else { return Err("the take has no recorded frames".into()); };
 +            if (t.player.width, t.player.height) != (width, height) {
 +                (t.player.width, t.player.height, t.player.targets) = (width, height, None);
 +            }
@@ -77,12 +77,12 @@
 +    /// RGBA bytes at exactly `width` x `height`. The film texture is read back directly;
 +    /// no player face, timeline, help overlay, letterbox or surface scaling is composited.
 +    #[cfg(feature = "web")]
-+    pub(crate) async fn render_image(&mut self, width: u32, height: u32) -> Result<Vec<u8>, String> {
++    pub(crate) async fn render_image(&mut self, width: u32, height: u32, seconds: Option<f64>) -> Result<Vec<u8>, String> {
 +        use wasm_bindgen::JsValue;
 +
 +        for _ in 0..4 {
 +            let (buffer, pixels, padded, capacity) = with_gpu(|gpu| -> Result<_, String> {
-+                let encoded = self.takes.encode_image(gpu, width, height)?;
++                let encoded = self.takes.encode_image(gpu, width, height, seconds)?;
 +                let (buffer, pixels, padded, capacity) = (encoded.buffer, encoded.pixels, encoded.padded, encoded.capacity);
 +                gpu.queue.submit(Some(encoded.encoder.finish()));
 +                Ok((buffer, pixels, padded, capacity))
@@ -145,8 +145,8 @@
 +    /// clean RGBA pixels at exactly `width` x `height`, as a promise. This copies the
 +    /// film texture only: the player's controls, timeline, help, status, letterbox and
 +    /// surface scaling never enter the image. The take must match the requested size.
-+    pub async fn render_image(&mut self, width: u32, height: u32) -> Result<js_sys::Uint8Array, JsError> {
-+        let pixels = self.player.render_image(width, height).await.map_err(error)?;
++    pub async fn render_image(&mut self, width: u32, height: u32, seconds: Option<f64>) -> Result<js_sys::Uint8Array, JsError> {
++        let pixels = self.player.render_image(width, height, seconds).await.map_err(error)?;
 +        Ok(js_sys::Uint8Array::from(pixels.as_slice()))
 +    }
  }

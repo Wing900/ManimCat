@@ -97,8 +97,8 @@ export function browserRendererOriginMiddleware() {
       res.sendStatus(405)
       return
     }
+    if (req.path === '/') return void res.redirect(302, '/renderer')
     if (
-      req.path === '/' ||
       req.path === '/renderer' ||
       req.path === '/renderer/' ||
       req.path === '/browser-renderer.html'

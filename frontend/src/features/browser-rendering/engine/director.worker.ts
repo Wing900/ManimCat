@@ -63,7 +63,7 @@ interface PyodideModule {
 type PythonRunner = (
   film: number,
   source: string,
-  name: string | null,
+  name: string | undefined,
   send: (bytes: Uint8Array) => void,
   optionsJson: string,
 ) => string;
@@ -342,18 +342,16 @@ async function boot(command: BootCommand): Promise<BootState> {
 import json
 from manimgx import _engine
 from manimgx.drawing.typesetting import FONTS
-(*_engine.web(), _engine.face_fonts(list(FONTS)), json.dumps({
+(_engine.face_fonts(list(FONTS)), json.dumps({
     "cjk": any("manimgx_fonts_cjk" in path for path in FONTS),
     "fonts": len(FONTS),
 }))`) as PyProxy;
   const values = built.toJs() as [
-    string,
-    Uint8Array<ArrayBuffer>,
     Uint8Array<ArrayBuffer>[],
     string,
   ];
   built.destroy();
-  const [js, wasm, fonts, metadata] = values;
+  const [fonts, metadata] = values;
   const info = JSON.parse(metadata) as { cjk?: unknown; fonts?: unknown };
   if (info.cjk !== true) {
     throw new BrowserRenderError(
@@ -375,9 +373,9 @@ from manimgx.drawing.typesetting import FONTS
       bootId: command.bootId,
       bootToken: command.bootToken,
       cjk: true,
-      engine: { js, wasm, fonts },
+      engine: { fonts },
     } satisfies WorkerEngineMessage,
-    [wasm.buffer, ...fonts.map((font) => font.buffer)],
+    fonts.map((font) => font.buffer),
   );
   return { py, micropip, runner, bootId: command.bootId, sessionId: command.sessionId };
 }
@@ -494,7 +492,7 @@ function runScene(command: RunCommand, state: BootState): void {
     const returned = runner(
       1,
       command.source,
-      command.sceneName,
+      command.sceneName ?? undefined,
       send,
       optionsJson,
     );
@@ -527,7 +525,7 @@ function runScene(command: RunCommand, state: BootState): void {
           : null;
       emitRunError(
         command,
-        new BrowserRenderError(failureCode(command, message, type), message, {
+        new BrowserRenderError(line && trace?.includes('scene.py') ? 'scene' : failureCode(command, message, type), message, {
           detail: trace,
           line,
         }),

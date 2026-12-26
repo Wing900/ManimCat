@@ -1,10 +1,12 @@
 import express, { type Request, type Response, type NextFunction } from 'express'
 import path from 'path'
+import fs from 'node:fs'
 import { appConfig, isDevelopment, printConfig, validateConfig } from '../config/app'
 import { corsMiddleware } from '../http/middleware/cors'
 import { errorHandler } from '../http/middleware/error-response-handler'
 import { notFoundHandler } from '../http/middleware/not-found-handler'
 import routes from '../routes'
+import { isBrowserOnlyDeployment } from '../rendering/sandbox'
 import { browserRendererOriginMiddleware } from './browser-renderer-origin'
 
 interface LoggerLike {
@@ -59,12 +61,11 @@ export async function initializeExpressApp(app: express.Express, logger: LoggerL
       logger.error('JSON 解析错误', {
         method: req.method,
         path: req.path,
-        error: err.message,
-        body: req.body
+        error: err.name
       })
       return res.status(400).json({
         error: 'Invalid JSON',
-        message: err.message
+        message: "Malformed JSON"
       })
     }
     next(err)
@@ -75,7 +76,21 @@ export async function initializeExpressApp(app: express.Express, logger: LoggerL
   }
 
   app.use('/images', express.static(path.join(process.cwd(), 'public', 'images'), { fallthrough: false }))
-  app.use('/videos', express.static(path.join(process.cwd(), 'public', 'videos'), { fallthrough: false }))
+  app.use('/videos', express.static(path.join(process.cwd(), 'public', 'videos')),
+    (_req, res) => { res.sendStatus(404) })
+  // Only the public renderer URL crosses this boundary. Never expose server env.
+  const rendererUrl = process.env.BROWSER_RENDERER_URL || process.env.VITE_BROWSER_RENDERER_URL
+  const indexPath = path.resolve('public/index.html')
+  const cloudMeta = isBrowserOnlyDeployment() ? '<meta name="manimcat-cloud" content="disabled">' : ''
+  const mainHtml = (rendererUrl || cloudMeta) && fs.existsSync(indexPath)
+    ? fs.readFileSync(indexPath, 'utf8').replace('<head>', () =>
+        `<head>${cloudMeta}<meta name="manimcat-renderer" content="${encodeURIComponent(rendererUrl || '')}">`)
+    : undefined
+  if (mainHtml) {
+    app.get(['/', '/index.html'], (_req, res) => {
+      res.set('Cache-Control', 'no-store').type('html').send(mainHtml)
+    })
+  }
   app.use(express.static('public'))
   app.use(routes)
 
@@ -86,7 +101,7 @@ export async function initializeExpressApp(app: express.Express, logger: LoggerL
     if (path.extname(req.path)) {
       return notFoundHandler(req, res, () => {})
     }
-    const indexPath = path.join(__dirname, '..', '..', 'public', 'index.html')
+    if (mainHtml) return res.set('Cache-Control', 'no-store').type('html').send(mainHtml)
     res.sendFile(indexPath, (err) => {
       if (err) {
         return notFoundHandler(req, res, () => {})

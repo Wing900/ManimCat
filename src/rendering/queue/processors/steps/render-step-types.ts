@@ -3,6 +3,7 @@ import type { BrowserRenderPreparedPayload, OutputMode, RenderTarget } from '../
 export interface RenderResult {
   jobId: string
   concept: string
+  sceneDesign?: string
   outputMode: OutputMode
   /** Cloud jobs keep the existing media path; browser jobs carry a prepared payload. */
   renderTarget?: RenderTarget

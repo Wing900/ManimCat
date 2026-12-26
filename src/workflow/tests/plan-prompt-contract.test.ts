@@ -41,6 +41,24 @@ test('actual generation stages send all Plan fields without merging them into th
   assert.ok(String(requests[1].messages[1].content).includes('分镜覆盖步骤1至12'))
 })
 
+test('disabled narration ignores unsolicited cue plans throughout design and coding', async () => {
+  const extra = '<cue_plan>- id: unsolicited</cue_plan>'
+  const prompts: string[] = []
+  const client = { chat: { completions: { create: async (request: { messages: Array<{ content: unknown }> }) => {
+    prompts.push(String(request.messages[1].content))
+    const content = prompts.length === 1 ? `<design>Draw a circle
+${extra}</design>` : '### START ###\npass\n### END ###'
+    return (async function* () { yield { choices: [{ delta: { content }, finish_reason: 'stop' }] } })()
+  } } } } as unknown as OpenAI
+  const common = { client, concept: 'Circle', outputMode: 'video' as const, model: 'fixture' }
+  const design = await generateSceneDesignStage({ ...common, designerTemperature: 0, designerMaxTokens: 100 })
+  assert.equal(design, 'Draw a circle')
+  // A saved storyboard from an earlier run may still contain the block.
+  await generateCodeFromDesignStage({ ...common, sceneDesign: design + extra, coderTemperature: 0, maxTokens: 100 })
+  assert.equal(prompts.length, 2)
+  assert.doesNotMatch(prompts[1]!, /unsolicited/)
+})
+
 test('complete Plan reaches designer, coder and repair in both locales exactly once', () => {
   const formatted = formatProblemFramingPlan(plan)
   for (const locale of ['zh-CN', 'en-US'] as const) {

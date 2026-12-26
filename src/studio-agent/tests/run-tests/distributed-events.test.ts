@@ -519,24 +519,17 @@ export async function runDistributedEventTests(): Promise<void> {
   })
 
   // 17b. Compose deployment stays scale-safe and documents its prerequisites.
-  await run('compose deployment keeps a scale-safe host port and documents prerequisites', async () => {
+  await run('compose serves one AOT image with private persistent Redis', async () => {
     const compose = readRepoSource('docker-compose.yml')
     const envExample = readRepoSource('.env.example')
-
-    // No fixed container name on the application service, so `--scale` is possible.
-    assert.equal(/container_name:\s*manimcat\s*$/m.test(compose), false)
-
-    // The host binding has its own variable, so replicas do not fight over one host port.
-    assert.equal(compose.includes('"${MANIMCAT_PUBLISHED_PORT:-3000}:3000"'), true)
-    assert.equal(compose.includes('"${PORT:-3000}:3000"'), false)
-    // The container itself still receives the application port.
-    assert.equal(/^\s*-\s*PORT=3000\s*$/m.test(compose), true)
-    // Documented scale run: Docker-assigned host ports, then `docker compose port`.
-    assert.equal(compose.includes('MANIMCAT_PUBLISHED_PORT=0 docker compose up --scale manimcat=2'), true)
-    assert.equal(compose.includes('docker compose port manimcat 3000'), true)
-    // Ingress is operator infrastructure: no proxy ships or is claimed here.
-    assert.equal(/(^|\n)\s*(nginx|traefik)\s*:/i.test(compose), false)
-    assert.equal(compose.includes('reverse proxy'), true)
+    const dockerfile = readRepoSource('Dockerfile')
+    assert.match(compose, /MANIMCAT_PUBLISHED_PORT:-3000}:7860/)
+    assert.match(compose, /PORT=7860/)
+    assert.match(compose, /embedded-redis:\/data\/redis/)
+    assert.doesNotMatch(compose, /^  redis:/m)
+    assert.match(dockerfile, /bun compile scripts\/deploy\/main.ts/)
+    assert.match(dockerfile, /RUN --network=none .\/manimcat --check-model/)
+    assert.match(dockerfile, /CMD \["\/app\/manimcat", "--health"\]/)
 
     // Shared persistence is documented as the multi-replica prerequisite, and stays opt-in.
     assert.equal(envExample.includes('Multi-replica Studio requires shared persistence'), true)

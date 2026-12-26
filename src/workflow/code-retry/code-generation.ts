@@ -34,7 +34,8 @@ export async function retryCodeGeneration(
   currentCode: string,
   codeSnippet: string | undefined,
   customApiConfig?: unknown,
-  onCheckpoint?: RetryCheckpoint
+  onCheckpoint?: RetryCheckpoint,
+  options: { signal?: AbortSignal; maxTurns?: number } = {}
 ): Promise<string> {
   const client = getClient(customApiConfig as any)
   if (!client) {
@@ -78,6 +79,7 @@ export async function retryCodeGeneration(
       concept: context.concept,
       attempt,
       onCheckpoint,
+      maxTurns: options.maxTurns,
       requestTurn: (messages, turn) => createChatCompletionText(
         client,
         {
@@ -86,7 +88,7 @@ export async function retryCodeGeneration(
           temperature: AI_TEMPERATURE,
           ...buildCompletionParams(MAX_TOKENS, undefined, client)
         },
-        { fallbackToNonStream: true, usageLabel: `retry-${attempt}-turn-${turn}` }
+        { signal: options.signal, fallbackToNonStream: true, usageLabel: `retry-${attempt}-turn-${turn}` }
       )
     })
 

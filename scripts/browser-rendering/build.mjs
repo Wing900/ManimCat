@@ -77,7 +77,9 @@ rmSync(rendererRoot, { recursive: true, force: true });
 mkdirSync(rendererRoot, { recursive: true });
 cpSync(html, join(rendererRoot, 'index.html'));
 cpSync(assets, join(rendererRoot, 'assets'), { recursive: true });
-cpSync(assetRoot, join(rendererRoot, 'browser-rendering'), { recursive: true });
+for (const dir of ['vendor', 'engine']) {
+  cpSync(join(assetRoot, dir), join(rendererRoot, 'browser-rendering', dir), { recursive: true });
+}
 
 const mainOrigin = process.env.BROWSER_RENDERER_MAIN_ORIGIN?.trim();
 const headers = mainOrigin
@@ -105,9 +107,9 @@ console.log(`
 Renderer deployment prepared: ${rendererRoot}`);
 console.log('The only HTML artifact is index.html; the renderer route is /renderer.');
 console.log('Serve that directory on a separate origin from the main application.');
-console.log('Configure VITE_BROWSER_RENDERER_URL with the full route, for example:');
-console.log('  VITE_BROWSER_RENDERER_URL=https://renderer.example/renderer');
+console.log('Configure BROWSER_RENDERER_URL at runtime (VITE_BROWSER_RENDERER_URL for Vite development):');
+console.log('  BROWSER_RENDERER_URL=https://renderer.example/renderer');
 console.log('Set BROWSER_RENDERER_MAIN_ORIGIN to the main app origin when building to allow embedding;');
-console.log('without it, _headers deny framing and the renderer cannot be embedded.');
+console.log('Static deployments need these headers. The container sets its own headers at runtime.');
 console.log('Deploy _headers on HTML and every worker/module/WASM response.');
 console.log('The main public/ directory intentionally receives no renderer _headers.');

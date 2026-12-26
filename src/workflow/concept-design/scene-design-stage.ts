@@ -14,7 +14,7 @@ import { createChatCompletionText } from '../openai-stream'
 import { buildVisionUserMessage } from '../generation/multimodal-input'
 import { buildCompletionParams } from '../../infrastructure/ai-provider/completion-policy'
 import { JobCancelledError } from '../../shared/errors/errors'
-import { NarrationCuePlanError, parseCuePlan } from '../narration/cue-plan'
+import { NarrationCuePlanError, parseCuePlan, stripCuePlan } from '../narration/cue-plan'
 import type { NarrationConfig } from '../narration/types'
 
 const logger = createLogger('SceneDesignStage')
@@ -130,7 +130,7 @@ export async function generateSceneDesignStage(params: SceneDesignStageParams): 
       }
 
       const extractedDesign = extractDesignFromResponse(normalizedContent)
-      const cleanedDesign = cleanDesignText(extractedDesign)
+      const cleanedDesign = cleanDesignText(narrationEnabled ? extractedDesign : stripCuePlan(extractedDesign))
       if (cleanedDesign.changes.length > 0) {
         logger.info('设计方案已清洗', {
           concept,

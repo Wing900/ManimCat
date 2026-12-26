@@ -33,7 +33,7 @@ export interface ManimgxNativePlayer {
   play(): void;
   pause(): void;
   /** The patched browser engine's clean film-frame readback: RGBA bytes, no player face. */
-  render_image(width: number, height: number): Promise<Uint8Array>;
+  render_image(width: number, height: number, seconds?: number): Promise<Uint8Array>;
   readonly scene: string | undefined;
   readonly film: Uint32Array | undefined;
 }
