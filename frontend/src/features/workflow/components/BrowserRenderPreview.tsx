@@ -76,7 +76,8 @@ function BrowserRenderPreviewRun({
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     } catch (reason) {
-      setExportError(String(reason));
+      console.warn('MP4 export failed', reason);
+      setExportError(t('result.browser.exportFailed'));
     } finally {
       setExporting(false);
     }

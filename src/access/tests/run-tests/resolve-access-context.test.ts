@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import type { CustomApiConfig } from '../../../types'
+import { requireProviderConfig } from '../../domain/access-context'
 import { resolveRequestAccessContext } from '../../index'
 import { resolveAccessContext } from '../../application/resolve-access-context'
 import { deriveOwnerId, hashCatKey } from '../../domain/credentials'
@@ -152,6 +153,14 @@ export async function runResolveAccessContextTests(): Promise<void> {
     )
 
     assert.equal(context.providerConfig, undefined)
+  })
+
+  await run('malformed BYOK endpoints are rejected before a model call', async () => {
+    for (const apiUrl of ['填错了', 'https://', 'ftp://example.com']) {
+      assert.throws(() => requireProviderConfig({
+        mode: 'byok', ownerId: 'test', providerConfig: { ...BROWSER_CONFIG, apiUrl }
+      }), { name: 'ValidationError', statusCode: 400 })
+    }
   })
 
   await run('BYOK config fields are trimmed', async () => {

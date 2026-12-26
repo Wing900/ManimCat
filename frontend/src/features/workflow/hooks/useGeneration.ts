@@ -5,7 +5,7 @@ import type { BrowserRepairResult, GenerateRequest, GenerateResponse, JobResult,
 import { useI18n } from '../../../shared/i18n/index';
 import { localizeApiMessage } from '../../../shared/i18n/runtime';
 
-type GenerationStatus = 'idle' | 'processing' | 'cancelling' | 'completed' | 'error';
+type GenerationStatus = 'idle' | 'processing' | 'cancelling' | 'cancelled' | 'completed' | 'error';
 
 interface UseGenerationReturn {
   status: GenerationStatus;
@@ -131,17 +131,22 @@ export function useGeneration(): UseGenerationReturn {
           return;
         }
 
+        if (data.status === 'cancelled' || (data.status === 'failed' && data.cancel_reason)) {
+          clearPolling();
+          clearActiveJob();
+          setJobId(null);
+          setStatus('cancelled');
+          setError(null);
+          return;
+        }
+
         if (data.status === 'failed') {
           clearPolling();
           clearActiveJob();
           setStatus('error');
           setStageHistory(data.stage_history ?? []);
           setSubmittedAt(data.submitted_at ?? initialSubmittedAt);
-          if (data.cancel_reason) {
-            setError(t('generation.cancelled', { reason: data.cancel_reason }));
-          } else {
-            setError(data.error ? localizeApiMessage(data.error) : t('generation.failed'));
-          }
+          setError(data.error ? localizeApiMessage(data.error) : t('generation.failed'));
           return;
         }
 
@@ -235,6 +240,7 @@ export function useGeneration(): UseGenerationReturn {
     pollSessionRef.current += 1;
     pollInFlightRef.current = false;
     setStatus('processing');
+    setJobId(null);
     setError(null);
     setResult(null);
     setStage(initialStage);
@@ -259,7 +265,7 @@ export function useGeneration(): UseGenerationReturn {
       clearActiveJob();
       setStatus('error');
       setSubmittedAt(null);
-      setError(err instanceof Error ? err.message : fallbackMessage);
+      setError(err instanceof Error ? localizeApiMessage(err.message) : fallbackMessage);
     }
   }, [clearActiveJob, clearPolling, locale, startPolling]);
 
@@ -327,26 +333,27 @@ export function useGeneration(): UseGenerationReturn {
     pollInFlightRef.current = false;
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
+    const cancelSession = pollSessionRef.current;
     setStatus('cancelling');
     setError(null);
 
     void (async () => {
       try {
-        await cancelJob(jobId);
+        const outcome = await cancelJob(jobId);
+        if (cancelSession !== pollSessionRef.current) return;
+        if (outcome !== 'cancelled') {
+          startPolling(jobId, stage, submittedAt);
+          return;
+        }
         clearActiveJob();
         setResult(null);
         setJobId(null);
         setStage('queued');
         setStageHistory([]);
         setSubmittedAt(null);
-        if (resetAfterCancel) {
-          setStatus('idle');
-          setError(null);
-        } else {
-          setStatus('error');
-          setError(t('generation.cancelled', { reason: 'Cancelled by client' }));
-        }
+        setStatus(resetAfterCancel ? 'idle' : 'cancelled');
       } catch (err) {
+        if (cancelSession !== pollSessionRef.current) return;
         console.warn(t('generation.cancelFailed'), err);
         startPolling(jobId, stage, submittedAt);
       }

@@ -5,6 +5,7 @@ interface JobLogContext {
   jobId: string
   outputMode: string
   attempts: number
+  signal?: AbortSignal
   tokenUsages: JobTokenUsageCall[]
 }
 
@@ -19,16 +20,21 @@ function normalizeTokenValue(value: unknown): number | null {
 }
 
 export function runWithJobLogContext<T>(
-  params: { jobId: string; outputMode: string; attempts?: number },
+  params: { jobId: string; outputMode: string; attempts?: number; signal?: AbortSignal },
   run: () => Promise<T>
 ): Promise<T> {
   const context: JobLogContext = {
     jobId: params.jobId,
+    signal: params.signal,
     outputMode: params.outputMode,
     attempts: params.attempts || 1,
     tokenUsages: []
   }
   return storage.run(context, run)
+}
+
+export function currentJobSignal(): AbortSignal | undefined {
+  return storage.getStore()?.signal
 }
 
 export function recordJobTokenUsage(entry: {

@@ -44,7 +44,7 @@ describe('useGeneration', () => {
       status: 'processing',
       submittedAt: '2026-03-22T00:00:00.000Z',
     })
-    mockedCancelJob.mockResolvedValue()
+    mockedCancelJob.mockResolvedValue('cancelled')
     mockedGetJobStatus.mockResolvedValue({
       jobId: 'job-1',
       status: 'processing',
@@ -138,6 +138,37 @@ describe('useGeneration', () => {
         duration_ms: 25_200,
       },
     ])
+  })
+
+  it('stops without reporting an error or resuming after reload', async () => {
+    const { result } = renderHook(() => useGeneration(), { wrapper })
+    await act(async () => result.current.generate({ concept: 'circle', outputMode: 'video' }))
+    await act(async () => result.current.cancel())
+    expect(result.current.status).toBe('cancelled')
+    expect(result.current.error).toBeNull()
+    expect(sessionStorage.getItem('manimcat_active_job')).toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(2000))
+    expect(mockedGetJobStatus).not.toHaveBeenCalled()
+  })
+
+  it('retrieves the finished result when completion wins a cancellation race', async () => {
+    mockedCancelJob.mockResolvedValueOnce('completed')
+    mockedGetJobStatus.mockResolvedValueOnce({ jobId: 'job-1', status: 'completed', code: 'circle' })
+    const { result } = renderHook(() => useGeneration(), { wrapper })
+    await act(async () => result.current.generate({ concept: 'circle', outputMode: 'video' }))
+    await act(async () => result.current.cancel())
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(result.current.status).toBe('completed')
+    expect(result.current.result?.code).toBe('circle')
+  })
+
+  it('handles a cancellation observed by polling', async () => {
+    mockedGetJobStatus.mockResolvedValueOnce({ jobId: 'job-1', status: 'cancelled' })
+    const { result } = renderHook(() => useGeneration(), { wrapper })
+    await act(async () => result.current.generate({ concept: 'circle', outputMode: 'video' }))
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(result.current.status).toBe('cancelled')
+    expect(result.current.error).toBeNull()
   })
 
   it('resumes polling if cancel request fails', async () => {

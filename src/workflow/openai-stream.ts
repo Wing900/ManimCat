@@ -1,6 +1,6 @@
 import OpenAI from 'openai'
 import { createLogger } from '../shared/logging/logger'
-import { recordJobTokenUsage } from '../rendering/job/job-log-context'
+import { currentJobSignal, recordJobTokenUsage } from '../rendering/job/job-log-context'
 import { readProviderTimeoutMs } from '../infrastructure/ai-provider/completion-policy'
 import { isUnsupportedStreamUsageOption } from '../infrastructure/ai-provider/streamed-completion'
 import { CompletionTokenLimitError } from '../infrastructure/ai-provider/completion-errors'
@@ -126,6 +126,11 @@ export async function createChatCompletionText(
   request: ChatCompletionRequest,
   options: ChatCompletionTextOptions = {}
 ): Promise<ChatCompletionTextResult> {
+  const jobSignal = currentJobSignal()
+  if (jobSignal) {
+    options = { ...options, signal: options.signal ? AbortSignal.any([jobSignal, options.signal]) : jobSignal }
+  }
+  options.signal?.throwIfAborted()
   const startedAt = Date.now()
   const stats = getMessageStats((request as { messages?: unknown }).messages)
   const model = String((request as { model?: unknown }).model || '')
@@ -313,6 +318,7 @@ export async function createChatCompletionText(
     }
     clearTimeout(deadlineTimer)
 
+    options.signal?.throwIfAborted()
     logger.info('OpenAI chat stream completed', {
       model,
       mode: 'stream',
@@ -380,6 +386,7 @@ export async function createChatCompletionText(
       contentTimer = null
     }
 
+    options.signal?.throwIfAborted()
     logger.warn('OpenAI chat stream failed', {
       model,
       elapsedMs: Date.now() - startedAt,

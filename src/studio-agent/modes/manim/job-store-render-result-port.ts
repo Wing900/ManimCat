@@ -36,6 +36,7 @@ export function createJobStoreStudioRenderResultPort(): StudioRenderResultPort {
       if (jobResult?.status === 'completed') {
         return { status: 'completed', media: readCompletedResultMedia(jobResult) }
       }
+      if (jobResult?.status === 'cancelled') return { status: 'cancelled' }
       if (jobResult?.status === 'failed') {
         return readFailedResult(jobResult)
       }

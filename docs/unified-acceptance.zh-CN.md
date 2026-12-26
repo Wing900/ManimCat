@@ -4,7 +4,7 @@
 
 ## 交付状态
 
-本机 Linux arm64 已跑通同一镜像的服务端渲染和浏览器渲染。镜像为 `manimcat:latest`，本次本地镜像 ID 为 `6103ad03cc31`。只运行一个容器，主站为 http://127.0.0.1:3000 ，隔离渲染源为 http://localhost:3000/renderer 。内部端口为 7860。未推送 GitHub、镜像仓库或 HF。
+本机 Linux arm64 已跑通同一镜像的服务端渲染和浏览器渲染。镜像为 `manimcat:latest`，本次本地镜像 ID 为 `834b4ee60746`。只运行一个容器，主站为 http://127.0.0.1:3000 ，隔离渲染源为 http://localhost:3000/renderer 。内部端口为 7860。未推送 GitHub、镜像仓库或 HF。
 
 当前机器保留了本地网络代理配置。已构建后可在仓库根目录启动。
 
@@ -13,7 +13,7 @@ docker compose -f docker-compose.yml -f tmp/colima.yml up -d --no-build --wait
 docker compose exec manimcat /app/manimcat --check-model
 ```
 
-`tmp/colima.yml` 只覆盖本机代理，不随仓库发布。通用安装和 AppArmor 加载步骤见 [中文部署说明](../README.zh-CN.md#部署)。本次从排除忽略文件的工作区快照构建，ManimGX 的源码压缩包通过 BuildKit 的 engine_source 本地缓存传入，Dockerfile 校验 SHA-256。Rust 和 wasm-bindgen 在构建阶段生成浏览器引擎，Pyodide 和 wheel 文件重新下载并校验。未验证完全无缓存、从远端下载该源码包的构建。
+`tmp/colima.yml` 只覆盖本机代理，不随仓库发布。通用安装和 AppArmor 加载步骤见 [中文部署说明](../README.zh-CN.md#部署)。本次从排除忽略文件的工作区快照构建，ManimGX 的源码压缩包通过 BuildKit 的 engine_source 本地缓存传入，Dockerfile 校验 SHA-256。Rust 和 wasm-bindgen 在构建阶段生成浏览器引擎，Pyodide 和 wheel 文件使用经过哈希校验的本地缓存。未验证完全无缓存、从远端下载该源码包的构建。
 
 Bun 1.5.0 AOT 编译后端，运行镜像不含 Node.js、npm 或 Bun 命令。构建允许 ONNX 动态加载磁盘模块，配套 JS 和 WASM 由 root 持有，应用进程无写权限。模型、Python 和媒体工具仍随镜像提供，Docker 本机列出的磁盘占用约 1.97 GB。未做性能对比。
 
@@ -31,8 +31,10 @@ Bun 1.5.0 AOT 编译后端，运行镜像不含 Node.js、npm 或 Bun 命令。�
 | 发布脚本 | 在本机临时 Git 仓库演练发布，12 个 Git LFS 对象写入本地测试仓库，快照保留 frontend/public 源文件，排除根目录 public 构建产物。未访问 HF |
 | 配音字幕 | 服务端另一轮真实生成在提示点冲突后自动修复。Edge TTS 经本机代理合成中文，验证 37.667 秒视频、AAC、mov_text、VTT 和烧录字幕版。浏览器带配音导出未单独实测 |
 | 隔离 | Bubblewrap 隔离用户、挂载、PID 和网络。任务看不到宿主密钥、其他任务和宿主进程，无法创建嵌套用户命名空间。隔离源请求 API 返回 404。无策略时默认启动拒绝服务，显式仅浏览器模式返回 503 拒绝服务端渲染 |
+| 停止生成 | Chrome 中使用延迟 4 秒的模拟上游。确认停止后保留原文，刷新不重提。任务状态接口和摘要返回 cancelled，取消信号日志到摘要为 4 毫秒，模拟上游确认连接断开。选择继续生成时能恢复预览。未验证真实供应商的计费截止时间 |
+| 出错后重试 | 断网、429、错误地址和导出中断均有中文提示。无效地址返回 HTTP 400，未保存。模拟第 4 帧编码失败未产生残缺下载，重试导出 61 帧 H.264 视频 |
 | 启停和队列 | 单容器重启后 Redis 测试值及视频保留。已删除测试值。旧队列曾在 Redis 追加日志留下上游密钥，已重写本机测试日志。新增队列配置加密，复查真实请求后的应用日志、Redis 追加文件、项目文件和验收目录均未检测到该密钥明文 |
-| 测试 | Node 22 下 npm test 通过。macOS 使用规范化 TMPDIR，前端 389 项通过，工作流 79 项通过、7 项平台相关跳过，Access 和 Studio 通过。Linux 挂载测试用 Node 和依赖后工作流 84 项全部通过，覆盖 ManimGX、Matplotlib 和字幕。两平台按沙箱能力注册的用例不同。后端及前端两套 TypeScript 检查通过 |
+| 测试 | Node 22 下 npm test 通过。macOS 使用规范化 TMPDIR，前端 392 项通过，工作流 80 项通过、7 项平台相关跳过，Access 和 Studio 通过。Linux 挂载测试用 Node 和依赖后工作流 85 项全部通过，覆盖 ManimGX、Matplotlib 和字幕。两平台按沙箱能力注册的用例不同。后端及前端两套 TypeScript 检查通过 |
 
 本地产物在 `tmp/acceptance/`，未提交视频。对照组为 `scene.py`、`server.mp4`、`browser.mp4`。另有 `fresh-browser.mp4`、`narrated.mp4` 和 `三角形内角和.mp4`。沙箱内禁用了 procfs，Lavapipe 会报告无法读取 /proc/cpuinfo，已确认本机仍可出片。
 

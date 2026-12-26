@@ -90,7 +90,7 @@ export interface VideoConfig {
   burnSubtitles?: boolean
 }
 
-export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed'
+export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
 export type ProcessingStage =
   | 'queued'
   | 'analyzing'
@@ -248,7 +248,7 @@ export interface CompletedJobResult {
  * Final failed job result.
  */
 export interface FailedJobResult {
-  status: 'failed'
+  status: 'failed' | 'cancelled'
   data: {
     error: string
     details?: string
@@ -371,7 +371,7 @@ export interface JobStatusCompletedResponse {
  * API response shape for a failed job.
  */
 export interface JobStatusFailedResponse {
-  status: 'failed'
+  status: 'failed' | 'cancelled'
   jobId: string
   success: false
   submitted_at?: string

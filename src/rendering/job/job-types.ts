@@ -4,7 +4,7 @@
 
 import type { JobResult, ProcessingStage } from '../../types'
 
-export type StoreJobResultOutcome = 'stored' | 'preserved-completed' | 'preserved-failed'
+export type StoreJobResultOutcome = 'stored' | 'preserved-cancelled' | 'preserved-completed' | 'preserved-failed'
 
 export interface JobTrackingState {
   revision: number

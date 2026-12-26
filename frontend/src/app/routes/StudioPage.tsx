@@ -19,7 +19,7 @@ interface LastRequest {
 }
 
 interface StudioPageProps {
-  status: 'idle' | 'processing' | 'cancelling' | 'completed' | 'error';
+  status: 'idle' | 'processing' | 'cancelling' | 'cancelled' | 'completed' | 'error';
   result: JobResult | null;
   error: string | null;
   jobId: string | null;

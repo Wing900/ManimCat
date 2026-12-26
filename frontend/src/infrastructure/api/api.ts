@@ -284,7 +284,7 @@ export async function fetchBrowserRenderNarration(
   }
 }
 
-export async function cancelJob(jobId: string): Promise<void> {
+export async function cancelJob(jobId: string): Promise<'completed' | 'failed' | 'cancelled'> {
   const response = await fetch(`${API_BASE}/jobs/${jobId}/cancel`, {
     method: 'POST',
     headers: { ...getConnectionHeaders('application/json'), 'x-client-id': getClientId() },
@@ -293,6 +293,8 @@ export async function cancelJob(jobId: string): Promise<void> {
   if (!response.ok) {
     throw new Error(await parseApiErrorMessage(response, translate('api.cancelFailed')));
   }
+  const payload = await response.json();
+  return payload.status;
 }
 
 /** HEAD the VTT sidecar: the web player derives it from the video URL. */

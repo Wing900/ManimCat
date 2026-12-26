@@ -51,7 +51,7 @@ function ProblemErrorCard({ error, onRetry, onClose }: {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const detail = error || t('problem.initialErrorDescription');
-  const detailRef = useRef<HTMLPreElement | null>(null);
+  const detailRef = useRef<HTMLParagraphElement | null>(null);
 
   const copy = async () => {
     try {
@@ -79,7 +79,7 @@ function ProblemErrorCard({ error, onRetry, onClose }: {
         <div className="h-2 w-2 rounded-full bg-accent-rgb/40" />
         <h2 className="text-lg font-medium tracking-tight text-text-primary">{t('problem.initialErrorTitle')}</h2>
       </div>
-      <pre ref={detailRef} className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-bg-primary/60 p-4 font-mono text-xs leading-relaxed text-text-secondary">{detail}</pre>
+      <p ref={detailRef} className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-text-secondary">{detail}</p>
       <div className="mt-6 flex gap-3">
         <button type="button" onClick={onClose} className="flex-1 rounded-2xl bg-bg-primary/50 py-3 text-sm text-text-secondary transition-all duration-200 ease-ui hover:bg-bg-tertiary hover:text-text-primary active:scale-95">{t('common.close')}</button>
         <button type="button" onClick={copy} className="flex-1 rounded-2xl bg-bg-primary/50 py-3 text-sm text-text-secondary transition-all duration-200 ease-ui hover:bg-bg-tertiary hover:text-text-primary active:scale-95">{copied ? t('common.copied') : t('common.copy')}</button>

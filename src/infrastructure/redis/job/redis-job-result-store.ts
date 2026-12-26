@@ -18,17 +18,17 @@ local resultKey = KEYS[1]
 local status = ARGV[1]
 local payload = ARGV[2]
 local ttl = tonumber(ARGV[3])
-if status == 'completed' and redis.call('EXISTS', resultKey) == 1 then
-  return 'preserved-completed'
-end
-if status == 'failed' and redis.call('EXISTS', resultKey) == 1 then
-  local existing = redis.call('GET', resultKey)
-  if existing then
-    local ok, decoded = pcall(cjson.decode, existing)
-    if ok and decoded and decoded.status == 'completed' then
-      return 'preserved-failed'
-    end
+local existing = redis.call('GET', resultKey)
+if existing then
+  local ok, decoded = pcall(cjson.decode, existing)
+  if ok and decoded and decoded.status == 'cancelled' then return 'preserved-cancelled' end
+  if status == 'completed' then return 'preserved-completed' end
+  if status == 'cancelled' or (ok and decoded and decoded.status == 'completed') then
+    return 'preserved-failed'
   end
+end
+if status == 'cancelled' then
+  redis.call('SET', KEYS[2], ARGV[4], 'EX', ttl)
 end
 redis.call('SET', resultKey, payload, 'EX', ttl)
 return 'stored'
@@ -66,11 +66,15 @@ export async function storeJobResult(
   const payload = JSON.stringify(resultWithTimestamp)
   const outcome = (await redisClient.eval(
     STORE_SCRIPT,
-    1,
+    2,
     resultKey,
+    generateRedisKey(REDIS_KEYS.JOB_CANCEL, jobId),
     result.status,
     payload,
-    String(RESULT_TTL_SECONDS)
+    String(RESULT_TTL_SECONDS),
+    resultWithTimestamp.status === 'cancelled'
+      ? JSON.stringify({ jobId, reason: resultWithTimestamp.data.cancelReason, timestamp: resultWithTimestamp.timestamp })
+      : ''
   )) as string
   return outcome as StoreJobResultOutcome
 }

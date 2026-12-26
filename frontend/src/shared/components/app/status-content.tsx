@@ -15,7 +15,7 @@ interface LastRequest {
 }
 
 interface StatusContentProps {
-  status: 'idle' | 'processing' | 'cancelling' | 'completed' | 'error';
+  status: 'idle' | 'processing' | 'cancelling' | 'cancelled' | 'completed' | 'error';
   result: JobResult | null;
   error: string | null;
   jobId: string | null;
@@ -85,17 +85,22 @@ export function StatusContent({
   const { t } = useI18n();
   const canRecoverFromError = status === 'error' && Boolean(result);
 
-  if (status === 'idle') {
+  if (status === 'idle' || status === 'cancelled') {
     return (
-      <InputForm
-        concept={concept}
-        onConceptChange={onConceptChange}
-        onSecretStudioOpen={onSecretStudioOpen}
-        onSubmit={onSubmit}
-        loading={browserPreflightStatus === 'checking'}
-        preflightStatus={browserPreflightStatus}
-        preflightMessage={browserPreflightMessage}
-      />
+      <>
+        {status === 'cancelled' && (
+          <p role="status" className="mb-3 text-center text-sm text-text-secondary">{t('generation.cancelled')}</p>
+        )}
+        <InputForm
+          concept={concept}
+          onConceptChange={onConceptChange}
+          onSecretStudioOpen={onSecretStudioOpen}
+          onSubmit={onSubmit}
+          loading={browserPreflightStatus === 'checking'}
+          preflightStatus={browserPreflightStatus}
+          preflightMessage={browserPreflightMessage}
+        />
+      </>
     );
   }
 
@@ -107,7 +112,7 @@ export function StatusContent({
           stageHistory={stageHistory}
           jobId={jobId || undefined}
           submittedAt={submittedAt || undefined}
-          onCancel={onCancel}
+          onCancel={status === 'processing' && jobId ? onCancel : undefined}
           onOpenGame={onOpenGame}
         />
       </div>

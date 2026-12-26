@@ -41,5 +41,10 @@ export function requireProviderConfig(context: AccessContext): CustomApiConfig {
     throw new ValidationError('自定义 API 配置不完整：需要 apiUrl、apiKey、model')
   }
 
+  const { apiUrl } = context.providerConfig
+  if (context.mode === 'byok' && (!/^https?:\/\//i.test(apiUrl) || !URL.canParse(apiUrl))) {
+    throw new ValidationError('Invalid URL')
+  }
+
   return context.providerConfig
 }

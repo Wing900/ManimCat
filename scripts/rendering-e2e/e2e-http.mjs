@@ -116,7 +116,7 @@ async function waitForJob(jobId, timeoutMs = 240_000) {
   while (Date.now() < deadline) {
     const response = await api(`/api/jobs/${jobId}`)
     last = response.json
-    if (last.status === 'completed' || last.status === 'failed') return last
+    if (['completed', 'failed', 'cancelled'].includes(last.status)) return last
     await sleep(1000)
   }
   throw new Error(`job ${jobId} did not finish: ${JSON.stringify(last)}`)
@@ -340,7 +340,7 @@ async function main() {
     const cancel = await api(`/api/jobs/${jobId}/cancel`, { method: 'POST', body: {} })
     if (cancel.status !== 200) throw new Error(`cancel route failed: ${cancel.status} ${cancel.text.slice(0, 500)}`)
     const job = await waitForJob(jobId, 30_000)
-    const cancelled = job.status === 'failed' && (job.cancel_reason || job.error || '').match(/cancel/i)
+    const cancelled = job.status === 'cancelled'
     if (!cancelled) throw new Error(`job was not reported cancelled: ${JSON.stringify(job).slice(0, 1200)}`)
     await sleep(2500)
     record('cancellation', true, `${jobId} status=${job.status} reason=${job.cancel_reason || job.error}`, undefined)

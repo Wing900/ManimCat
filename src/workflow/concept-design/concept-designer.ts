@@ -131,7 +131,7 @@ export async function generateTwoStageAIManimCode(
     onCheckpoint,
     cuePlan
   }).catch((error: unknown) => {
-    // Code generation has no signal; at least stop TTS so a doomed job stops spending network.
+    // Stop parallel narration when the code stage fails.
     narration?.abort?.()
     throw error
   })

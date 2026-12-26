@@ -29,6 +29,10 @@ export function translate(key: TranslationKey, params?: TranslateParams, locale:
 }
 
 export function localizeApiMessage(message: string): string {
+  const text = message?.replace(/^(?:Error:\s*)+/i, '').trim();
+  if (/^invalid url\b/i.test(text)) return translate('api.invalidUrl');
+  if (/^(?:failed to fetch|network ?error|load failed|network request failed)\b/i.test(text)) return translate('api.networkIssue');
+  if (/^(?:(?:HTTP )?429\b|too many requests|rate limit exceeded|请求过多)/i.test(text)) return translate('api.rateLimit');
   if (!message || currentLocale === 'zh-CN') {
     return message;
   }

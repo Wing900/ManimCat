@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ProcessingStage } from '../types/api';
 import { useI18n } from '../i18n/index';
 
-type GenerationStatus = 'idle' | 'processing' | 'cancelling' | 'completed' | 'error';
+type GenerationStatus = 'idle' | 'processing' | 'cancelling' | 'cancelled' | 'completed' | 'error';
 
 function getStageTitle(stage: ProcessingStage, t: ReturnType<typeof useI18n>['t']): string {
   switch (stage) {

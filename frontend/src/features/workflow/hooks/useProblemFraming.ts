@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { generateProblemFraming } from '../../../infrastructure/api/api';
 import { classifyConnectionError, type ConnectionIssue } from '../../connection/connection-errors';
 import type { OutputMode, ProblemFramingPlan, Quality, ReferenceImage } from '../../../shared/types/api';
+import { localizeApiMessage } from '../../../shared/i18n/runtime';
 import { useI18n } from '../../../shared/i18n/index';
 import { loadPrompts } from '../../prompts/hooks/usePrompts';
 
@@ -102,7 +103,7 @@ export function useProblemFraming(options: UseProblemFramingOptions = {}): UsePr
       }
       if (reportConnectionIssue(err)) return;
       setStatus('error');
-      setError(err instanceof Error ? err.message : t('generation.problemFramingFailed'));
+      setError(err instanceof Error ? localizeApiMessage(err.message) : t('generation.problemFramingFailed'));
     }
   }, [callPlanner, reportConnectionIssue, t]);
 
@@ -129,7 +130,7 @@ export function useProblemFraming(options: UseProblemFramingOptions = {}): UsePr
       }
       if (reportConnectionIssue(err)) return;
       setStatus('error');
-      setError(err instanceof Error ? err.message : t('generation.problemFramingFailed'));
+      setError(err instanceof Error ? localizeApiMessage(err.message) : t('generation.problemFramingFailed'));
     }
   }, [callPlanner, draft, feedbackHistory, plan, reportConnectionIssue, t]);
 
@@ -151,7 +152,7 @@ export function useProblemFraming(options: UseProblemFramingOptions = {}): UsePr
       }
       if (reportConnectionIssue(err)) return;
       setStatus('error');
-      setError(err instanceof Error ? err.message : t('generation.problemFramingFailed'));
+      setError(err instanceof Error ? localizeApiMessage(err.message) : t('generation.problemFramingFailed'));
     }
   }, [callPlanner, draft, feedbackHistory, reportConnectionIssue, t]);
 

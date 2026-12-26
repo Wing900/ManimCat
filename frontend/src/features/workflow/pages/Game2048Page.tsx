@@ -11,7 +11,7 @@ interface Game2048PageProps {
   isGameOver: boolean;
   hasWon: boolean;
   maxTile: number;
-  generationStatus: 'idle' | 'processing' | 'cancelling' | 'completed' | 'error';
+  generationStatus: 'idle' | 'processing' | 'cancelling' | 'cancelled' | 'completed' | 'error';
   generationStage: ProcessingStage;
   onMove: (direction: MoveDirection) => void;
   onRestart: () => void;
@@ -159,6 +159,7 @@ export function Game2048Page({
               {generationProcessing && <p className="mt-1">{t('game.renderingNow')} {getStageText(generationStage, t)}</p>}
               {generationCompleted && <p className="mt-1 text-emerald-600 dark:text-emerald-400">{t('game.renderingDone')}</p>}
               {generationStatus === 'error' && <p className="mt-1 text-rose-600 dark:text-rose-400">{t('game.renderingError')}</p>}
+              {generationStatus === 'cancelled' && <p className="mt-1">{t('generation.cancelled')}</p>}
               {generationStatus === 'idle' && <p className="mt-1">{t('game.renderingIdle')}</p>}
               {hasWon && maxTile >= 2048 && !isGameOver && <p className="mt-1 text-text-primary">{t('game.win')}</p>}
               {isGameOver && <p className="mt-1 text-text-primary">{t('game.over')}</p>}

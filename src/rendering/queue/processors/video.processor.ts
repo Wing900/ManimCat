@@ -9,7 +9,7 @@ import { videoQueue } from '../bull-config'
 import { finalizeJobTimings, storeJobResult } from '../../../infrastructure/redis/job/redis-job-result-store'
 import { deleteJobStage } from '../../../infrastructure/redis/job/redis-job-state-store'
 import { touchJobTracking } from '../../../infrastructure/redis/job/redis-job-tracking-store'
-import { clearJobCancelled } from '../../job/job-cancel-store'
+import { clearJobCancelled, watchJobCancellation } from '../../job/job-cancel-store'
 import { JobCancelledError } from '../../../shared/errors/errors'
 import { createLogger } from '../../../shared/logging/logger'
 import type { VideoJobData } from '../../../types'
@@ -54,7 +54,7 @@ async function recordJobTokenUsage(data: VideoJobData): Promise<void> {
 function emitJobSummary(args: {
   jobId: string
   taskType: 'pre-generated' | 'ai-edit' | 'generation'
-  result: 'completed' | 'failed'
+  result: 'completed' | 'failed' | 'cancelled'
   outputMode: string
   timings?: Record<string, number>
   renderPeakMemoryMB?: number
@@ -92,7 +92,7 @@ function emitJobSummary(args: {
   })
 }
 
-async function executeVideoJob(job: any): Promise<unknown> {
+async function executeVideoJob(job: any, signal: AbortSignal): Promise<unknown> {
   const executionStartMono = performance.now()
   const data = readJobData(job.data)
   const contextAttempt = typeof job.attemptsMade === 'number' ? job.attemptsMade + 1 : 1
@@ -101,6 +101,7 @@ async function executeVideoJob(job: any): Promise<unknown> {
     {
       jobId: data.jobId,
       outputMode: data.outputMode || 'video',
+      signal,
       attempts: contextAttempt
     },
     async () => {
@@ -162,6 +163,8 @@ async function executeVideoJob(job: any): Promise<unknown> {
       logger.info('Job completed', { jobId, source: 'generation', timings })
     }
 
+    if (result.storeOutcome === 'preserved-cancelled') throw new JobCancelledError()
+
     // Persist the spans that can only be known after the result write: store itself and the
     // monotonic, end-to-end total. `storeOutcome` is checked so a duplicate execution that
     // preserved an earlier completed result cannot rewrite that result's timing.
@@ -199,8 +202,25 @@ async function executeVideoJob(job: any): Promise<unknown> {
     return result
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
-    const cancelReason = error instanceof JobCancelledError ? error.details : undefined
     const currentRetryMeta = getRetryMeta(job)
+    if (signal.aborted || error instanceof JobCancelledError) {
+      // The cancellation endpoint owns the terminal result. Acknowledge this work
+      // to Bull without throwing it back onto the retry queue.
+      job.discard()
+      timings.total = Math.max(0, (timings.queue || 0) + performance.now() - executionStartMono)
+      await deleteJobStage(jobId)
+      emitJobSummary({
+        jobId,
+        taskType: editCode && editInstructions ? 'ai-edit' : preGeneratedCode ? 'pre-generated' : 'generation',
+        result: 'cancelled',
+        outputMode,
+        timings,
+        attempt: currentRetryMeta.currentAttempt,
+        maxAttempts: currentRetryMeta.maxAttempts
+      })
+      await recordJobTokenUsage(data)
+      return { cancelled: true }
+    }
     const disableQueueRetry = shouldDisableQueueRetry(errorMessage)
     const willQueueRetry = !disableQueueRetry && currentRetryMeta.hasRemainingAttempts
 
@@ -241,7 +261,6 @@ async function executeVideoJob(job: any): Promise<unknown> {
       status: 'failed',
       data: {
         error: errorMessage,
-        cancelReason,
         outputMode,
         renderTarget: data.renderTarget ?? 'cloud',
         timings: normalizeTimings(timings),
@@ -261,9 +280,12 @@ async function executeVideoJob(job: any): Promise<unknown> {
         logger.warn('Failed to persist final job timings', { jobId, status: 'failed' })
       }
     }
-    if (!cancelReason) {
-      await clearJobCancelled(jobId)
+    if (storeOutcome === 'preserved-cancelled') {
+      await deleteJobStage(jobId)
+      await recordJobTokenUsage(data)
+      return { cancelled: true }
     }
+    await clearJobCancelled(jobId)
 
     // Terminal failure (no remaining Bull retries): same cleanup as success. The `willQueueRetry`
     // branch above threw before reaching here, so this only runs when the job is truly done.
@@ -317,7 +339,8 @@ videoQueue.process(async (job) => {
     return activeExecution
   }
 
-  const execution = executeVideoJob(job)
+  const cancellation = watchJobCancellation(jobId)
+  const execution = executeVideoJob(job, cancellation.signal)
   activeExecutions.set(jobId, execution)
   const heartbeat = setInterval(() => {
     void touchJobTracking(jobId, (job.attemptsMade ?? 0) + 1)
@@ -327,6 +350,7 @@ videoQueue.process(async (job) => {
   try {
     return await execution
   } finally {
+    cancellation.close()
     clearInterval(heartbeat)
     if (activeExecutions.get(jobId) === execution) {
       activeExecutions.delete(jobId)

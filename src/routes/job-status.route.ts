@@ -95,11 +95,12 @@ router.get(
       })
     }
 
-    if (result?.status === 'failed') {
-      logger.info('任务失败', { jobId, error: result.data.error })
+    if (result?.status === 'failed' || result?.status === 'cancelled') {
+      const cancelled = result.status === 'cancelled' || Boolean(result.data.cancelReason)
+      logger.info(cancelled ? '任务已取消' : '任务失败', { jobId })
       return res.status(200).json({
         jobId,
-        status: 'failed' as const,
+        status: cancelled ? 'cancelled' : 'failed',
         success: false as const,
         submitted_at: submittedAt,
         finished_at: new Date(result.timestamp).toISOString(),

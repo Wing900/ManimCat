@@ -6,7 +6,7 @@
 import { videoQueue } from '../queue/bull-config'
 import { createLogger } from '../../shared/logging/logger'
 import { JobCancelledError } from '../../shared/errors/errors'
-import { getCancelReason, isJobCancelled, markJobCancelled } from './job-cancel-store'
+import { getCancelReason, interruptLocalJob, isJobCancelled, markJobCancelled } from './job-cancel-store'
 import { cancelManimProcess } from '../../utils/manim-process-registry'
 import { getJobResult, storeJobResult } from '../../infrastructure/redis/job/redis-job-result-store'
 import { deleteJobStage } from '../../infrastructure/redis/job/redis-job-state-store'
@@ -41,6 +41,7 @@ export async function ensureJobNotCancelled(jobId: string, job?: { discard: () =
 
 export async function cancelJob(jobId: string): Promise<{ jobState: string | null }> {
   const existing = await getJobResult(jobId)
+  if (existing?.status === 'cancelled') return { jobState: 'cancelled' }
   if (existing?.status === 'completed') {
     await stopDuplicateExecution(jobId, 'completed')
     return { jobState: 'completed' }
@@ -51,7 +52,6 @@ export async function cancelJob(jobId: string): Promise<{ jobState: string | nul
   }
 
   const cancelReason = 'Cancelled by client'
-  await markJobCancelled(jobId, cancelReason)
 
   let jobState: string | null = null
   let outputMode: OutputMode | undefined
@@ -68,9 +68,20 @@ export async function cancelJob(jobId: string): Promise<{ jobState: string | nul
     if (queueRenderTarget) {
       renderTarget = queueRenderTarget
     }
+  }
 
+  // Claim the terminal result first. A completion racing this request must remain visible.
+  const outcome = await storeJobResult(jobId, {
+    status: 'cancelled',
+    data: { error: 'Job cancelled', cancelReason, outputMode, renderTarget: renderTarget ?? 'cloud' }
+  })
+  if (outcome !== 'stored') {
+    return { jobState: (await getJobResult(jobId))?.status ?? 'cancelled' }
+  }
+  interruptLocalJob(jobId)
+  if (job) {
     if (jobState === 'waiting' || jobState === 'delayed') {
-      await job.remove()
+      await job.remove().catch(error => logger.warn('Pending job changed state during cancellation', { jobId, error }))
       logger.info('Removed pending job', { jobId, jobState })
     }
 
@@ -80,12 +91,7 @@ export async function cancelJob(jobId: string): Promise<{ jobState: string | nul
     }
   }
 
-  await storeJobResult(jobId, {
-    status: 'failed',
-    data: { error: 'Job cancelled', cancelReason, outputMode, renderTarget: renderTarget ?? 'cloud' }
-  })
-
   await deleteJobStage(jobId)
 
-  return { jobState }
+  return { jobState: 'cancelled' }
 }

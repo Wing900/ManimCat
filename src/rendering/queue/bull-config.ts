@@ -69,7 +69,11 @@ videoQueue.on('active', (job) => {
   logger.info(`Job ${job.id} started processing`)
 })
 
-videoQueue.on('completed', (job) => {
+videoQueue.on('completed', (job, result) => {
+  if (result?.cancelled) {
+    logger.info(`Job ${job.id} cancelled`)
+    return
+  }
   logger.info(`Job ${job.id} completed`)
 })
 

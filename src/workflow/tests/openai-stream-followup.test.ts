@@ -207,3 +207,21 @@ test('typed stream parts keep answer text in order and exclude non-text blocks',
   assert.equal(result.content, 'first second')
   assert.equal(calls.length, 1)
 })
+
+test('job cancellation interrupts a pending stream without a fallback request', async () => {
+  const { runWithJobLogContext } = await import('../../rendering/job/job-log-context')
+  const controller = new AbortController()
+  let calls = 0
+  const client = { chat: { completions: { create: (_request: unknown, options: { signal: AbortSignal }) => {
+    calls++
+    return new Promise((_resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })
+      controller.abort(new Error('stop this job'))
+    })
+  } } } } as unknown as OpenAI
+  await assert.rejects(runWithJobLogContext(
+    { jobId: 'stop', outputMode: 'video', signal: controller.signal },
+    () => createChatCompletionText(client, { model: 'fixture', messages: [] }, { fallbackToNonStream: true })
+  ), /stop this job/)
+  assert.equal(calls, 1)
+})

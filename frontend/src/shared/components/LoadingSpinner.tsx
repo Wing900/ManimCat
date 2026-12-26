@@ -281,12 +281,12 @@ export function LoadingSpinner({ stage, stageHistory = [], jobId, submittedAt, o
       {confirmCancelOpen && onCancel ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center pb-[10vh] p-4">
           <div className="absolute inset-0 bg-bg-primary/60 backdrop-blur-md animate-overlay-wash-in" onClick={() => setConfirmCancelOpen(false)} />
-          <div className="relative w-full max-w-md bg-bg-secondary rounded-2xl p-8 shadow-xl border border-bg-tertiary/30">
-             <h2 className="text-base font-medium text-text-primary">中止任务？</h2>
-             <p className="text-sm text-text-secondary mt-2">猫猫已经跑了一半了，确定要停下来吗？</p>
-             <div className="flex items-center justify-end gap-3 mt-6">
-               <button onClick={() => setConfirmCancelOpen(false)} className="px-4 py-2 text-sm text-text-secondary bg-bg-primary rounded-xl">取消</button>
-               <button onClick={() => { setConfirmCancelOpen(false); onCancel(); }} className="px-4 py-2 text-sm text-white bg-red-500 rounded-xl">确定停止</button>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="stop-title" aria-describedby="stop-description" onKeyDown={event => { if (event.key === 'Escape') setConfirmCancelOpen(false); }} className="relative w-full max-w-sm bg-bg-secondary rounded-3xl p-6 text-center shadow-xl border border-bg-tertiary/30">
+             <h2 id="stop-title" className="text-lg font-semibold text-text-primary">{t('generation.cancelConfirmTitle')}</h2>
+             <p id="stop-description" className="text-sm text-text-secondary mt-2">{t('generation.cancelConfirmDescription')}</p>
+             <div className="grid grid-cols-2 gap-3 mt-6">
+               <button autoFocus onClick={() => setConfirmCancelOpen(false)} className="px-3 py-3 text-sm font-medium text-text-primary bg-bg-primary rounded-xl">{t('generation.keepGoing')}</button>
+               <button onClick={() => { setConfirmCancelOpen(false); onCancel(); }} className="px-3 py-3 text-sm font-medium text-white bg-red-600 rounded-xl">{t('generation.stop')}</button>
              </div>
           </div>
         </div>

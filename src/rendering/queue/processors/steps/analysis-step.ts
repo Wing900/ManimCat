@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks'
 import { generateTwoStageAIManimCode } from '../../../../workflow/concept-design/concept-designer'
 import { storeProcessingStage } from '../video-processor-utils'
 import { ensureJobNotCancelled } from '../../../job/job-cancel'
-import { isJobCancelled } from '../../../job/job-cancel-store'
+import { currentJobSignal } from '../../../job/job-log-context'
 import { cleanupNarrationWorkspace } from '../../../manim/narration-mixer'
 import { createLogger } from '../../../../shared/logging/logger'
 import type { NarrationAssets, NarrationConfig } from '../../../../workflow/narration/types'
@@ -82,19 +82,8 @@ export async function generateCode(
 
   if (needsAI) {
     const narrationAbort = new AbortController()
-    let cancellationWatcher: NodeJS.Timeout | undefined
-    if (narration) {
-      // The LLM stages checkpoint through `ensureJobNotCancelled`; TTS is a separate child process,
-      // so give it a durable signal and turn the Redis marker into an abort.
-      cancellationWatcher = setInterval(() => {
-        void isJobCancelled(jobId)
-          .then((cancelled) => {
-            if (cancelled) narrationAbort.abort()
-          })
-          .catch(() => undefined)
-      }, 1000)
-      cancellationWatcher.unref?.()
-    }
+    const jobSignal = currentJobSignal()
+    const signal = jobSignal ? AbortSignal.any([jobSignal, narrationAbort.signal]) : narrationAbort.signal
 
     try {
       logger.info('Using two-stage AI generation', {
@@ -117,7 +106,7 @@ export async function generateCode(
           ? {
               config: narration.config,
               outputDirectory: narration.outputDirectory,
-              signal: narrationAbort.signal,
+              signal,
               abort: () => narrationAbort.abort()
             }
           : undefined
@@ -147,13 +136,9 @@ export async function generateCode(
       }
       // A cancelled TTS run must surface as JobCancelledError (with the stored reason), not as a
       // generic narration failure that Bull might retry.
-      if (narration && await isJobCancelled(jobId)) {
-        await ensureJobNotCancelled(jobId)
-      }
+      await ensureJobNotCancelled(jobId)
       logger.error('AI generation failed', { jobId, error: String(error) })
       throw error
-    } finally {
-      if (cancellationWatcher) clearInterval(cancellationWatcher)
     }
   }
 
