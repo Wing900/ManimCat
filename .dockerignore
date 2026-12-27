@@ -106,8 +106,6 @@ static/gifs/
 .eslintrc*
 vite.config.ts
 !frontend/vite.config.ts
-tailwind.config.js
-postcss.config.js
 
 frontend/dist-browser-renderer/
 frontend/browser-rendering-assets/.engine-build/
