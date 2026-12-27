@@ -60,6 +60,7 @@ services:
       - STUDIO_RUN_REDIS_PREFIX=${STUDIO_RUN_REDIS_PREFIX:-}
       - STUDIO_RUN_CONTROL_CHANNEL=${STUDIO_RUN_CONTROL_CHANNEL:-}
       # Shared Studio persistence is required when requests can reach multiple replicas.
+      - STUDIO_ENABLED=${STUDIO_ENABLED:-true}
       - STUDIO_DATA_MODE=${STUDIO_DATA_MODE:-client}
       - ENABLE_STUDIO_DB=${ENABLE_STUDIO_DB:-false}
       - SUPABASE_URL=${SUPABASE_URL:-}

@@ -108,6 +108,7 @@ describe('cinema display rules', () => {
       [base, 'empty'],
       [{ ...base, hasActiveRender: true }, 'rendering'],
       [{ ...base, latestStatus: 'failed' }, 'failed'],
+      [{ ...base, latestStatus: 'cancelled' }, 'cancelled'],
       [{ ...base, latestStatus: 'completed', capabilityGap: true }, 'media_gap'],
       [{ ...base, playableUrl: '/videos/job.mp4', latestStatus: 'failed' }, 'playable'],
       [{ ...base, playableUrl: '/videos/job.mp4', hasActiveRender: true }, 'playable'],

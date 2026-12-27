@@ -256,6 +256,7 @@ export const MAX_IMAGE_PNG_BYTES = 32 * 1024 * 1024;
 export const MAX_IMAGE_PNG_TOTAL_BYTES = 128 * 1024 * 1024;
 
 export interface RenderImageSessionInput {
+  engine?: 'matplotlib';
   sessionId: string;
   /** Independent YON_IMAGE blocks, already sorted by index. */
   blocks: RenderImageBlockInput[];

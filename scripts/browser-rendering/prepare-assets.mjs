@@ -168,6 +168,19 @@ async function main() {
       `pyodide/${entry.file}`,
     );
   }
+  // Resolve the Plot Studio dependency tree from the verified Pyodide lockfile.
+  // Files stay on the renderer origin and are fetched only by the plot worker.
+  const { packages } = JSON.parse(await readFile(join(PYODIDE_DIR, 'pyodide-lock.json'), 'utf8'));
+  const seen = new Set();
+  async function preparePackage(name) {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const { file_name: file, sha256, depends } = packages[name];
+    if (file !== file.split('/').pop() || !file.endsWith('.whl')) throw new Error('Invalid package path');
+    await download(PYODIDE_BASE + file, join(PYODIDE_DIR, file), sha256, 'pyodide/' + file);
+    for (const dep of depends) await preparePackage(dep);
+  }
+  await preparePackage('matplotlib');
   for (const wheel of WHEELS) {
     await download(
       wheel.url,

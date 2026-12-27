@@ -133,7 +133,7 @@ export function InputForm({ concept, onConceptChange, onSecretStudioOpen, onSubm
 
     const normalizedConcept = value.trim().toLowerCase();
     const matchedStudioKind = STUDIO_KEYWORDS[normalizedConcept];
-    if (matchedStudioKind && !loading) {
+    if (onSecretStudioOpen && matchedStudioKind && !loading) {
       if (!studioKeywordTriggeredRef.current) {
         studioKeywordTriggeredRef.current = true;
         setIsRecognizing(true);

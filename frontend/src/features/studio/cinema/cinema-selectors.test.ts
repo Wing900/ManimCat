@@ -97,6 +97,25 @@ function renderEvent(
 }
 
 describe('studio cinema scene selectors', () => {
+  it('does not label an intentional stop as a failure', () => {
+    const state = openState([createTestScene(CINEMA_TEST_SESSION_ID, CINEMA_TEST_SCENE_A, 0)])
+    const scene = sceneRecordOf(state, CINEMA_TEST_SCENE_A)
+    scene.runs = [createTestRun(CINEMA_TEST_SCENE_A, 'run_1', 'cancelled')]
+    scene.renders = [createTestRender(CINEMA_TEST_SCENE_A, 'render_1', { status: 'cancelled' })]
+    expect(selectStudioCinemaUserStatus(scene).kind).not.toBe('failed')
+    expect(selectStudioCinemaSceneIndex(state)[0]?.hasFailedOutcome).toBe(false)
+  })
+
+  it('plays an IndexedDB browser video without inventing a server URL', () => {
+    const state = openState([createTestScene(CINEMA_TEST_SESSION_ID, CINEMA_TEST_SCENE_A, 0)])
+    const scene = sceneRecordOf(state, CINEMA_TEST_SCENE_A)
+    scene.renders = [{ ...createTestRender(CINEMA_TEST_SCENE_A, 'render_1'), metadata: { renderTarget: 'browser' } }]
+    expect(selectStudioCinemaDisplayRender(scene).playableUrl).toBeNull()
+    scene.localVideoUrls = { render_1: 'blob:video' }
+    expect(selectStudioCinemaDisplayRender(scene).playableUrl).toBe('blob:video')
+    expect(selectStudioCinemaDisplayRender(scene).fallbackVideoUrl).toBeUndefined()
+  })
+
   it('keeps Stop available for an active render after its model Run has completed', () => {
     const scene = sceneRecordOf(openState([createTestScene(CINEMA_TEST_SESSION_ID, CINEMA_TEST_SCENE_A, 0)]), CINEMA_TEST_SCENE_A)
     scene.runs = [createTestRun(CINEMA_TEST_SCENE_A, 'run_1', 'completed')]

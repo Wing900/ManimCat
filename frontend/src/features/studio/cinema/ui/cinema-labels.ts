@@ -174,7 +174,7 @@ export function readStudioCinemaSubmitBlockedKey(
   }
 }
 
-export type StudioCinemaScreenState = 'empty' | 'rendering' | 'failed' | 'media_gap' | 'playable'
+export type StudioCinemaScreenState = 'cancelled' | 'empty' | 'rendering' | 'failed' | 'media_gap' | 'playable'
 
 /**
  * What the screen shows. A playable result always wins, so a newer unfinished render can never hide
@@ -189,7 +189,8 @@ export function readStudioCinemaScreenState(input: {
   if (input.playableUrl) {
     return 'playable'
   }
-  if (input.latestStatus === 'failed' || input.latestStatus === 'cancelled') {
+  if (input.latestStatus === 'cancelled') return 'cancelled'
+  if (input.latestStatus === 'failed') {
     return 'failed'
   }
   if (input.latestStatus === 'completed' && input.capabilityGap) {

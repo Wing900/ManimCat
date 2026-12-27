@@ -1,3 +1,4 @@
+import { runBrowserRenderTests } from './run-tests/browser-render.test'
 import { runPromptTests } from './run-tests/prompt.test'
 import { runLoopTests } from './run-tests/loop.test'
 import { runReasoningContentTests } from './run-tests/reasoning-content.test'
@@ -28,6 +29,7 @@ import { runContextCompactionTests } from './run-tests/context-compaction.test'
 import { runSceneConversationReplayTests } from './run-tests/scene-conversation-replay.test'
 
 async function main() {
+  await runBrowserRenderTests()
   await runPromptTests()
   await runLoopTests()
   await runReasoningContentTests()

@@ -19,6 +19,7 @@ import { setupShutdownHandlers, tryListen } from './server/lifecycle'
 import { getApiRagService } from './knowledge/api-rag'
 import { setStudioTelemetry } from './studio-agent/infrastructure/telemetry/studio-telemetry'
 import { createStudioTelemetryAdapter } from './studio-agent/infrastructure/telemetry/studio-timing'
+import { isStudioEnabled } from './config/studio-data-mode'
 import { studioInfrastructureRuntime } from './studio-agent/runtime/runtime-service'
 import { assertSandboxAvailable, isBrowserOnlyDeployment } from './rendering/sandbox'
 
@@ -76,7 +77,7 @@ async function startServer(): Promise<void> {
     // client attaches to a replica that is not yet receiving cross-instance events and no Run
     // is admitted on a replica that cannot take a session lease. A configured Redis failure
     // rejects here and aborts startup; a partial startup is rolled back before rejecting.
-    await studioInfrastructureRuntime.start()
+    if (isStudioEnabled()) await studioInfrastructureRuntime.start()
     await initializeExpressApp(app, appLogger)
 
     // The API RAG service is the only API source for the Builder and for Workflow Code
@@ -94,7 +95,7 @@ async function startServer(): Promise<void> {
 
     // Session workspaces are scratch space (STUDIO_WORKSPACE_TTL_HOURS, 5 by default). The browser
     // holds the durable copy, so an expired workspace is thrown away rather than archived.
-    if (!stopStudioWorkspaceCleanup) {
+    if (isStudioEnabled() && !stopStudioWorkspaceCleanup) {
       stopStudioWorkspaceCleanup = startStudioWorkspaceCleanupScheduler(getStudioWorkspaceRootDirectory())
     }
 

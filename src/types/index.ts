@@ -35,6 +35,7 @@ export interface PortableNarrationManifest {
 }
 
 export interface BrowserRenderNarrationPayload {
+  captions?: import('../workflow/narration/subtitles').SubtitleCue[]
   manifest: PortableNarrationManifest
   /** Same-origin authenticated endpoint; contains no filesystem path or credential. */
   audioUrl: string

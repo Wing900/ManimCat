@@ -19,6 +19,7 @@ export interface ImageFrameCallbacks {
 }
 
 export interface ImageFrameInput {
+  engine?: 'matplotlib';
   sessionId: string;
   blocks: Array<{ index: number; source: string }>;
   frameRate: number;
@@ -95,6 +96,9 @@ export class ImageFrameController {
   #input: ReturnType<typeof normalizeImageSessionInput>;
   #director: DirectorClient | null = null;
   #player: PreviewPlayer | null = null;
+  #plot = false;
+  #worker?: Worker;
+  #port?: MessagePort;
   #disposed = false;
   #failed = false;
 
@@ -102,13 +106,44 @@ export class ImageFrameController {
     if (input.blocks.length > MAX_IMAGE_BLOCKS) {
       throw new BrowserRenderError('invalid-input', 'Too many image blocks');
     }
+    this.#plot = input.engine === 'matplotlib';
     this.#canvas = canvas;
     this.#callbacks = callbacks;
     this.#input = normalizeImageSessionInput(input, MAX_IMAGE_BLOCKS);
   }
 
+  async #startPlot(): Promise<void> {
+    try {
+      const { pyodideUrl, wheels } = await loadAssetBundle();
+      if (this.#disposed) return;
+      const worker = this.#worker = new Worker(new URL('../engine/plot.worker.ts', import.meta.url), { type: 'module' });
+      const { port1, port2 } = new MessageChannel();
+      this.#port = port1;
+      worker.onerror = event => this.#fail(new BrowserRenderError('boot', event.message));
+      port1.onmessage = ({ data }) => {
+        if (this.#disposed || this.#failed) return;
+        if (data.error) return this.#fail(new BrowserRenderError('scene', data.error));
+        const images: ArrayBuffer[] = data.images;
+        if (!images?.length || images.length > MAX_IMAGE_BLOCKS ||
+            images.some(bytes => !(bytes instanceof ArrayBuffer) || bytes.byteLength < 24)) {
+          return this.#fail(new BrowserRenderError('scene', 'Invalid Matplotlib output'));
+        }
+        images.forEach((bytes, index) => {
+          const view = new DataView(bytes);
+          this.#callbacks.onBlock({ index, bytes, width: view.getUint32(16), height: view.getUint32(20) });
+        });
+        this.#callbacks.onComplete(images.length);
+      };
+      worker.postMessage({ indexURL: pyodideUrl, source: this.#input.blocks[0]!.source,
+        font: wheels.find(w => w.name === 'manimgx-fonts-cjk') }, [port2]);
+    } catch (error) {
+      this.#fail(new BrowserRenderError('boot', String(error)));
+    }
+  }
+
   async start(): Promise<void> {
     if (this.#disposed) return;
+    if (this.#plot) return this.#startPlot();
     this.#callbacks.onProgress({
       completed: 0,
       total: this.#input.blocks.length,
@@ -207,6 +242,8 @@ export class ImageFrameController {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#port?.close();
+    this.#worker?.terminate();
     this.#director?.dispose();
     this.#director = null;
     this.#player?.dispose();

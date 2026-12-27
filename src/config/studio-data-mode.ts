@@ -19,6 +19,11 @@ export function getStudioDataMode(): StudioDataMode {
   return process.env.STUDIO_DATA_MODE?.trim().toLowerCase() === 'client' ? 'client' : 'server'
 }
 
+// Preserve existing deployments when unset. An invalid explicit value keeps Studio closed.
+export function isStudioEnabled(): boolean {
+  return (process.env.STUDIO_ENABLED ?? 'true').trim().toLowerCase() === 'true'
+}
+
 export function isStudioClientDataMode(): boolean {
   return getStudioDataMode() === 'client'
 }

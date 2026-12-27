@@ -486,7 +486,7 @@ export function createLocalFirstStudioPorts(input: LocalFirstStudioPortsInput): 
     },
 
     createSceneRun: (sessionId, sceneId, runInput: StudioCreateSceneRunInput, options) =>
-      withServerSession(sessionId, async (serverSessionId) => {
+      withServerSession(sessionId, async (serverSessionId, { session }) => {
         const serverSceneId = await serverSceneIdFor(sessionId, sceneId)
 
         // What the browser just sent becomes the durable copy: the next Run (and any rebuild) reads the
@@ -513,7 +513,7 @@ export function createLocalFirstStudioPorts(input: LocalFirstStudioPortsInput): 
             // history for the Session, and ignores it when it does.
             ...(conversation.length ? { conversation } : {}),
           },
-          options,
+          { ...options, studioKind: session.studioKind, localIdentity: { sessionId, sceneId } },
         )
 
         const acceptedUser = response.messages.find(message => message.role === 'user')

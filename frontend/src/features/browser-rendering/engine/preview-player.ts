@@ -7,6 +7,7 @@
  * and error reporting instead of reading shadow-DOM status text.
  */
 
+import type { Caption } from '../captions';
 import { BrowserRenderError, type VisualCheck } from '../types';
 import type { ManimgxEngine, ManimgxNativePlayer } from './engine-types';
 import { TakeInspector } from './take-inspector';
@@ -117,7 +118,7 @@ export class PreviewPlayer {
     return pixels;
   }
 
-  async exportMp4(width: number, height: number, fps: number): Promise<ArrayBuffer> {
+  async exportMp4(width: number, height: number, fps: number, captions?: Caption[]): Promise<ArrayBuffer> {
     const player = this.#player;
     if (!player || this.#disposed) throw new Error('Preview unavailable');
     // render_image owns a mutable WASM borrow until the GPU readback completes.
@@ -130,7 +131,7 @@ export class PreviewPlayer {
     this.#player = null;
     try {
       const { encodeMp4 } = await import('./export-mp4');
-      return await encodeMp4(player, width, height, fps, this.takeSound, () => this.#disposed);
+      return await encodeMp4(player, width, height, fps, this.takeSound, () => this.#disposed, captions);
     } finally {
       if (this.#disposed) {
         player.free();

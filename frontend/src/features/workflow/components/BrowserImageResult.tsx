@@ -87,15 +87,6 @@ function BrowserImageResultRun({
     capabilityFailure?.reason === 'insecure-context'
       ? t('browser.preflight.insecure')
       : t('result.browser.unsupported');
-  const statusText =
-    status === 'checking'
-      ? t('result.browser.preparing')
-      : status === 'mounting'
-        ? t('result.browser.mounting')
-        : status === 'starting'
-          ? t('result.browser.starting')
-          : t('result.browser.imageProgress', { completed, total });
-
   return (
     <div className="w-full">
       {repair.failed || repair.exhausted ? (
@@ -115,10 +106,7 @@ function BrowserImageResultRun({
 
       {images.length === 0 && loading ? (
         <div className="animate-fade-in-soft rounded-2xl bg-bg-secondary/20 p-8">
-          <LoadingSpinner stage="rendering" jobId={jobId} />
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-text-secondary/60">
-            {statusText}
-          </p>
+          <LoadingSpinner stage="rendering" />
         </div>
       ) : null}
 
@@ -167,7 +155,7 @@ function BrowserImageResultRun({
 
       {images.length > 0 && loading ? (
         <p className="mt-2 text-center text-[11px] leading-relaxed text-text-secondary/60">
-          {statusText}
+          {t('result.browser.imageProgress', { completed, total })}
         </p>
       ) : null}
 

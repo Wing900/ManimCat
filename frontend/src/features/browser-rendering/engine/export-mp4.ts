@@ -1,10 +1,11 @@
 // Loaded only in the isolated renderer on an explicit export request.
+import { paintCaption, captionAt, type Caption } from '../captions';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny';
 import type { ManimgxNativePlayer } from './engine-types';
 
 export async function encodeMp4(
   player: ManimgxNativePlayer, width: number, height: number, fps: number,
-  sound: Uint8Array | null, cancelled: () => boolean,
+  sound: Uint8Array | null, cancelled: () => boolean, captions: Caption[] = [],
 ): Promise<ArrayBuffer> {
   if (typeof VideoEncoder === 'undefined') throw new Error('WebCodecs VideoEncoder unavailable');
   const count = Math.round(player.duration * fps);
@@ -30,6 +31,8 @@ export async function encodeMp4(
       if (cancelled()) throw new Error('Export cancelled');
       pixels.data.set(await player.render_image(width, height, i / fps));
       context.putImageData(pixels, 0, 0);
+      const caption = captionAt(captions, i / fps);
+      if (caption) paintCaption(context, caption, width, height);
       await video.add(i / fps, 1 / fps);
     }
     video.close();

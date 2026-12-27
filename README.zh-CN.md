@@ -11,15 +11,14 @@
 
 <p>∫ &nbsp; ∑ &nbsp; ∂ &nbsp; ∞</p>
 
-<p><strong>面向数学可视化创作的双模式 AI 工作台</strong></p>
-<p>同时支持直接生成工作流与基于 Agent 的 Studio 协作，并由 ManimGX 与 matplotlib 双引擎支撑</p>
+<p><strong>用一句话生成数学动画和插图</strong></p>
+<p><a href="https://manimcat.5051001.xyz/">在线体验 ManimCat</a> · <a href="#快速开始">试做一段动画</a></p>
 
 <p>◆ &nbsp; ◆ &nbsp; ◆</p>
 
 <p>
 <img src="https://img.shields.io/badge/ManimGX-0.1.1-455A64?style=for-the-badge&logo=python&logoColor=white" alt="ManimGX" />
 <img src="https://img.shields.io/badge/React-19.2.0-455A64?style=for-the-badge&logo=react&logoColor=white" alt="React" />
-<img src="https://img.shields.io/badge/Node.js-18+-455A64?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js" />
 <img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-blue?style=for-the-badge" alt="License" />
 </p>
 
@@ -108,23 +107,27 @@
 
 ## 快速开始
 
-```bash
-npm install
-cd frontend && npm install
-cd ..
-npm run dev
-```
+用桌面版 Chrome 打开[在线体验](https://manimcat.5051001.xyz/)，在设置中配置 CatKey 或自己的模型 API。录屏或分享截图前请关闭密钥设置页。
 
-访问 `http://localhost:3000`。环境变量见 [`.env.example`](.env.example)，部署要点见下方[部署](#部署)。
+1. 在 Workflow 中选择视频，输入下面的示例。
+2. 开始规划，检查分镜，按需要修改后开始生成。
+3. 保持页面打开，预览动画，确认后导出 MP4。
 
-本地动画渲染使用 [ManimGX 0.1.1](https://github.com/academa-labs/manimgx)，需要 Python 3.13 或更新版本。Linux wheel 自带 lavapipe，可使用 CPU 渲染。
+> 在抛物线 y = x² 上固定 P(1, 1)，让 Q 从 (2, 4) 沿曲线逐渐靠近 P。同步显示割线和斜率变化，最后画出切线 y = 2x − 1。
 
-ManimGX 使用原生 Typst 排版，本地渲染无需安装外部 TeX。Typst 支持在同一表达式中混排中文与数学符号。
+ManimGX 浏览器渲染需要 WebGPU，导出 MP4 还需要 WebCodecs 支持 H.264 编码。
 
-本地运行时请创建 Python 3.13+ 虚拟环境，运行 `python -m pip install -r requirements.txt` 安装依赖，再将 `MANIMGX_PYTHON` 设置为该环境的 Python 可执行文件路径，供应用调用渲染器。后端要求 Linux 和 Bubblewrap；隔离能力不可用时启动失败。Windows/macOS 开发环境请使用满足下方运行要求的 Linux 容器。
+| 创作方式 | 浏览器渲染 | 服务器沙箱渲染 |
+| --- | --- | --- |
+| Workflow 生成动画或图片 | 支持 | 支持 |
+| Manim Studio 生成动画（实验性） | 支持 | 支持 |
+| Plot Studio 生成静态图（实验性） | 支持 | 支持 |
 
-如果你直接用 Docker 镜像部署，也可以从 `wingflow/manimcat` 开始，而不是自行本地构建。
+上表对应当前源码。在线体验可能仍在运行较早的版本。按[单镜像启动](#单镜像启动)在本地运行后，可在设置里选择渲染位置。环境变量见 [`.env.example`](.env.example)。
 
+两个 Studio 共用渲染设置。使用浏览器渲染时，请保持当前标签页打开，刷新或关闭页面会中断进行中的任务。模型仍由服务端调用。Manim 视频保存在当前浏览器的 IndexedDB 中，请及时下载。图片会作为附件回传服务端，每次最多 24 张，PNG 合计不超过 7 MB。Plot Studio 首次绘图时按需加载 Matplotlib。浏览器无法直接读取服务器工作区文件。
+
+Studio 浏览器任务由单个 API 进程协调。多实例部署需要把同一任务的请求路由到同一进程。
 
 ## 技术
 
@@ -201,6 +204,8 @@ flowchart LR
 ## 部署
 
 ### 单镜像启动
+
+只想开放首页生成时，在部署环境中设置 `STUDIO_ENABLED=false` 并重启容器。首页隐藏两个 Studio 按钮，关键词入口失效，服务端停用 `/api/studio-agent` 下的全部接口。默认开启，改回 `true` 即可恢复，切换时无需重建镜像。
 
 同一份 Dockerfile 供 Compose 和 Hugging Face Spaces 使用。Bun 1.5 在构建时编译后端，Vite 构建前端。运行时无需 Node.js、npm 或 Rust。镜像保留 MiniLM、Python、ManimGX、Matplotlib、FFmpeg 和浏览器引擎。启动器等待内置 Redis 就绪后启动 API，退出时先等待 API 结束。
 
@@ -284,7 +289,8 @@ Workflow 模式是当前的主路径：输入自然语言，直接产出可播�
 ### 旁白与字幕
 
 - Edge TTS 合成，按 cue（句级时间点）对时
-- 软字幕轨；下载视频时可选择烧录硬字幕
+- 浏览器渲染有字幕的旁白时，默认预览并烧录字幕。取消勾选「烧录字幕」后下载的 MP4 保留旁白，画面不带字幕。
+- 服务器渲染支持软字幕轨，下载时可选烧录。
 - 重渲染复用已发布的音轨，避免重复合成
 
 ### 工作台

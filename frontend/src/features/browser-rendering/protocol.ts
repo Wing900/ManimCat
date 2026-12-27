@@ -1,3 +1,4 @@
+import { parseCaptions, type Caption } from './captions';
 import {
   BROWSER_RENDER_PROTOCOL_VERSION,
   MAX_AUDIO_BYTES,
@@ -87,6 +88,7 @@ export interface StartMessage {
 }
 
 export interface SerializedImageStartInput {
+  engine?: 'matplotlib';
   sessionId: string;
   blocks: Array<{ index: number; source: string }>;
   frameRate: number;
@@ -128,7 +130,7 @@ export interface DisposeMessage {
 export type ParentToFrame =
   | StartMessage
   | ImageStartMessage
-  | { v: typeof BROWSER_RENDER_PROTOCOL_VERSION; type: 'video:export'; sessionId: string }
+  | { v: typeof BROWSER_RENDER_PROTOCOL_VERSION; type: 'video:export'; sessionId: string; captions?: Caption[] }
   | PlayMessage
   | PauseMessage
   | SeekMessage
@@ -418,6 +420,7 @@ function parseImageStartInput(value: unknown): SerializedImageStartInput | null 
   }
   return {
     sessionId: value.sessionId,
+    ...(value.engine === 'matplotlib' ? { engine: value.engine } : {}),
     blocks,
     frameRate: value.frameRate,
     resolution: { width, height },
@@ -463,8 +466,12 @@ export function parseParentMessage(data: unknown): ParseResult<ParentToFrame> {
         },
       };
     }
-    case 'video:export':
-      return { ok: true, value: { v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export', sessionId: data.sessionId } };
+    case 'video:export': {
+      const captions = data.captions === undefined ? [] : parseCaptions(data.captions);
+      if (!captions) return { ok: false, reason: 'Invalid captions' };
+      return { ok: true, value: { v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export',
+        sessionId: data.sessionId, ...(captions.length ? { captions } : {}) } };
+    }
     case 'playback:play':
       return {
         ok: true,

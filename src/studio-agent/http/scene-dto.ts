@@ -162,6 +162,7 @@ const PUBLIC_STUDIO_SCENE_METADATA_KEYS: ReadonlySet<string> = new Set([
   'studioKind',
   'kind',
   'imageCount',
+  'renderTarget',
   'scriptPath',
   'imagePaths',
   'matchCount',

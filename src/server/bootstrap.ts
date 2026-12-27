@@ -6,6 +6,7 @@ import { corsMiddleware } from '../http/middleware/cors'
 import { errorHandler } from '../http/middleware/error-response-handler'
 import { notFoundHandler } from '../http/middleware/not-found-handler'
 import routes from '../routes'
+import { isStudioEnabled } from '../config/studio-data-mode'
 import { isBrowserOnlyDeployment } from '../rendering/sandbox'
 import { browserRendererOriginMiddleware } from './browser-renderer-origin'
 
@@ -82,9 +83,10 @@ export async function initializeExpressApp(app: express.Express, logger: LoggerL
   const rendererUrl = process.env.BROWSER_RENDERER_URL || process.env.VITE_BROWSER_RENDERER_URL
   const indexPath = path.resolve('public/index.html')
   const cloudMeta = isBrowserOnlyDeployment() ? '<meta name="manimcat-cloud" content="disabled">' : ''
-  const mainHtml = (rendererUrl || cloudMeta) && fs.existsSync(indexPath)
+  const studioMeta = isStudioEnabled() ? '' : '<meta name="manimcat-studio" content="disabled">'
+  const mainHtml = (rendererUrl || cloudMeta || studioMeta) && fs.existsSync(indexPath)
     ? fs.readFileSync(indexPath, 'utf8').replace('<head>', () =>
-        `<head>${cloudMeta}<meta name="manimcat-renderer" content="${encodeURIComponent(rendererUrl || '')}">`)
+        `<head>${cloudMeta}${studioMeta}<meta name="manimcat-renderer" content="${encodeURIComponent(rendererUrl || '')}">`)
     : undefined
   if (mainHtml) {
     app.get(['/', '/index.html'], (_req, res) => {

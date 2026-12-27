@@ -1,5 +1,6 @@
 import { useBrowserRepair, type BrowserRepairProps } from '../hooks/useBrowserRepair';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { captionAt, paintCaption } from '../../browser-rendering/captions';
 import { useI18n } from '../../../shared/i18n/index';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { BrowserRenderError } from '../../browser-rendering';
@@ -50,6 +51,9 @@ function BrowserRenderPreviewRun({
   onRetry,
 }: BrowserRenderPreviewRunProps) {
   const { t } = useI18n();
+  const [burn, setBurn] = useState(true);
+  const captions = payload.narration?.captions;
+  const overlay = useRef<HTMLCanvasElement>(null);
   const {
     containerRef,
     status,
@@ -69,7 +73,7 @@ function BrowserRenderPreviewRun({
     setExporting(true);
     setExportError('');
     try {
-      const data = await exportMp4();
+      const data = await exportMp4(burn);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([data], { type: 'video/mp4' }));
       link.download = 'ManimCat.mp4';
@@ -83,6 +87,16 @@ function BrowserRenderPreviewRun({
     }
   }
   const repair = useBrowserRepair(jobId, payload, status === 'error' ? error : null, onRepaired);
+  const caption = burn && captions && sessionState?.ready
+    ? captionAt(captions, sessionState.currentTime ?? 0) : '';
+  const { width, height } = payload.resolution;
+  useEffect(() => {
+    const ctx = overlay.current?.getContext('2d');
+    if (!ctx || !caption) return;
+    ctx.clearRect(0, 0, width, height);
+    paintCaption(ctx, caption, width, height);
+  }, [caption, width, height]);
+
   if (repair.pending && payload.repair) {
     return (
       <div role="status" className="rounded-xl bg-bg-secondary/40 p-6 text-center text-sm">
@@ -122,12 +136,9 @@ function BrowserRenderPreviewRun({
       {repair.failed || repair.exhausted ? (
         <p role="status" className="mb-2 text-sm">{t(repair.exhausted ? 'result.browser.repairLimit' : 'result.browser.repairFailed')}</p>
       ) : null}
-      <p className="mb-2 text-[11px] leading-relaxed text-text-secondary/55">
-        {t('result.browser.prepared')}
-      </p>
       {loading ? (
         <div className="animate-fade-in-soft rounded-2xl bg-bg-secondary/20 p-8">
-          <LoadingSpinner stage="rendering" jobId={jobId} />
+          <LoadingSpinner stage="rendering" />
         </div>
       ) : null}
 
@@ -140,6 +151,10 @@ function BrowserRenderPreviewRun({
       >
         <div ref={containerRef} className="absolute inset-0" />
 
+        {caption && !blocked ? (
+          <canvas ref={overlay} width={width} height={height} aria-label={caption}
+            className="pointer-events-none absolute inset-0 h-full w-full" />
+        ) : null}
         {blocked ? (
           <div className="absolute inset-0 flex items-center justify-center p-5">
             <div
@@ -224,11 +239,15 @@ function BrowserRenderPreviewRun({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-text-secondary/60">
-            <span>
-              {sessionState?.narration === 'included'
-                ? t('result.browser.narrationIncluded')
-                : t('result.browser.narrationNone')}
-            </span>
+            {captions?.length ? (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-text-primary">
+                <input type="checkbox" checked={burn} disabled={exporting}
+                  className="h-4 w-4 accent-current" onChange={event => setBurn(event.target.checked)} />
+                {t('result.burnSubtitlesLabel')}
+              </label>
+            ) : payload.narration ? (
+              <span role="status">{t('result.browser.noCaptions')}</span>
+            ) : null}
             <button type="button" onClick={download} disabled={exporting}
               className="ml-auto rounded-full bg-ink/80 px-4 py-2 text-white disabled:opacity-60">
               {exporting ? t('result.browser.exporting') : t('result.browser.export')}

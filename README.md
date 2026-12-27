@@ -11,15 +11,14 @@ English | [简体中文](README.zh-CN.md)
 
 <p>∫ &nbsp; ∑ &nbsp; ∂ &nbsp; ∞</p>
 
-<p><strong>Dual-Mode AI Workspace for Mathematical Visuals</strong></p>
-<p>Combining direct workflow generation with agent-driven studio collaboration, powered by ManimGX and matplotlib</p>
+<p><strong>Turn a math question into an animation or illustration</strong></p>
+<p><a href="https://manimcat.5051001.xyz/">Try ManimCat online</a> · <a href="#quick-start">Make your first animation</a></p>
 
 <p>◆ &nbsp; ◆ &nbsp; ◆</p>
 
 <p>
 <img src="https://img.shields.io/badge/ManimGX-0.1.1-455A64?style=for-the-badge&logo=python&logoColor=white" alt="ManimGX" />
 <img src="https://img.shields.io/badge/React-19.2.0-455A64?style=for-the-badge&logo=react&logoColor=white" alt="React" />
-<img src="https://img.shields.io/badge/Node.js-18+-455A64?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js" />
 <img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-blue?style=for-the-badge" alt="License" />
 </p>
 
@@ -108,21 +107,27 @@ Per-scene conversation, with every tool call in view.
 
 ## Quick Start
 
-```bash
-npm install
-cd frontend && npm install
-cd ..
-npm run dev
-```
+Open [ManimCat](https://manimcat.5051001.xyz/) in desktop Chrome. Configure a CatKey or your own model API in Settings. Close the credentials panel before recording or sharing your screen.
 
-Open `http://localhost:3000`. See [`.env.example`](.env.example) for environment variables and [Deployment](#deployment) below for deployment notes.
+1. In Workflow, select video and enter the prompt below.
+2. Start planning, review the scenes, edit as needed, then start generation.
+3. Keep the tab open, preview the animation and export the MP4.
 
-If you want a direct Docker deployment path, you can also start from the published image `wingflow/manimcat` instead of building locally first. Local animation rendering uses [ManimGX 0.1.1](https://github.com/academa-labs/manimgx) and requires Python 3.13 or newer. The Linux wheel includes lavapipe for CPU rendering.
+> Fix P(1, 1) on the parabola y = x². Move Q along the curve from (2, 4) toward P. Show the secant line and its changing slope, then draw the tangent y = 2x − 1.
 
-ManimGX uses native Typst typesetting, so local rendering needs no external TeX installation. Typst supports Chinese text and mathematics in the same expression.
+ManimGX browser rendering requires WebGPU. MP4 export also requires H.264 encoding via WebCodecs.
 
-For local rendering, create a Python 3.13+ virtual environment, install dependencies with `python -m pip install -r requirements.txt`, then set `MANIMGX_PYTHON` to that environment's Python executable so the app can use the renderer. Rendering is Linux-only and requires `bubblewrap`; the server refuses to start if the sandbox cannot be created, unless the explicit browser-only mode `MANIMCAT_CONTAINER_SANDBOX=disabled` is set. That mode still refuses server-side renders, which fail closed. See [Rendering sandbox requirements](#rendering-sandbox-requirements) below.
+| Mode | Browser rendering | Server sandbox |
+| --- | --- | --- |
+| Workflow videos and images | Yes | Yes |
+| Manim Studio animations (experimental) | Yes | Yes |
+| Plot Studio still images (experimental) | Yes | Yes |
 
+The table describes the current source tree. The online demo may run an earlier release. Follow [Single-image deployment](#single-image-deployment) to run locally and choose the rendering location in Settings. See [`.env.example`](.env.example) for configuration.
+
+Both Studios use the same rendering preference. Keep the tab open during a browser render. Reloading or closing it interrupts the active task. Model requests still run on the server. Manim videos stay in this browser’s IndexedDB, so download a copy to keep. Images return to the server as attachments, up to 24 PNGs totaling 7 MB per render. Plot Studio loads Matplotlib on demand. Browser scripts cannot read files directly from the server workspace.
+
+A single API process coordinates each Studio browser run. Route all requests for the same run to that process in a replicated deployment.
 
 ## Technology
 
@@ -199,6 +204,8 @@ flowchart LR
 ## Deployment
 
 ### Single-image deployment
+
+Set `STUDIO_ENABLED=false` and restart the container to offer Workflow only. Both Studio buttons and shortcuts disappear, and the server no longer mounts `/api/studio-agent`. Leave it unset or use `true` to keep both Studios available. No image rebuild is needed when switching.
 
 Compose and Hugging Face Spaces share a Dockerfile. Bun 1.5 compiles the backend and Vite builds the frontend. The runtime includes MiniLM, Python, ManimGX, Matplotlib, FFmpeg and the browser engine. Node.js, npm and Rust stay in build stages. The supervisor waits for Redis before starting the API and drains the API first on shutdown.
 
@@ -282,7 +289,8 @@ Workflow mode is the current main path: describe what you want in natural langua
 ### Narration and subtitles
 
 - Edge TTS synthesis aligned to sentence-level cues
-- Soft subtitle track; optional burned-in hard subtitles on download
+- Browser previews and MP4 downloads show available narration captions by default. Uncheck **Burn subtitles** for a clean picture with narration.
+- Server renders support a soft subtitle track and optional burn-in on download.
 - Re-renders reuse the published audio track instead of synthesizing again
 
 ### Workspace

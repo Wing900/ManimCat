@@ -1,3 +1,5 @@
+import { browserChannel, nextBrowserRender, finishBrowserRender } from '../studio-agent/render/browser-render'
+import { isBrowserOnlyDeployment } from '../rendering/sandbox/sandbox-runtime'
 import express from 'express'
 import { accessMiddleware } from '../http/middleware/access'
 import { asyncHandler } from '../http/middleware/async-route'
@@ -68,6 +70,38 @@ const studioSceneRouteDependencies: StudioSceneRouteDependencies = {
   openEventStream: openStudioAgentEventStream,
   resolveEffectiveCustomApiConfig: resolveStudioEffectiveCustomApiConfig,
 }
+
+const channelHeader = 'x-studio-render'
+const runPaths = ['/studio-agent/runs', '/studio-agent/sessions/:sessionId/scenes/:sceneId/runs', '/studio-agent/runs/:runId/continue']
+router.post(runPaths, (req, res, next) => {
+  const channel = req.get(channelHeader)
+  if (!channel) {
+    if (isBrowserOnlyDeployment()) {
+      return sendStudioError(res, 503, 'SERVICE_UNAVAILABLE', 'Enable browser rendering to start Studio on this server.')
+    }
+    return next()
+  }
+  if (!/^[a-f0-9-]{36}$/.test(channel)) return sendStudioError(res, 400, 'INVALID_INPUT', 'Invalid render channel')
+  browserChannel.run(channel, next)
+})
+
+router.get('/studio-agent/runs/:runId/browser', accessMiddleware, asyncHandler(async (req, res) => {
+  const { ownerId } = requireStudioPrincipal(res)
+  const { runId } = req.params
+  const run = await studioRuntime.getRun(ownerId, runId)
+  if (!run) return sendStudioError(res, 404, 'NOT_FOUND', 'Run not found')
+  res.setHeader('Cache-Control', 'no-store')
+  const active = run.status === 'pending' || run.status === 'running'
+  sendStudioSuccess(res, { active, task: active ? nextBrowserRender(ownerId, runId, req.get(channelHeader) ?? '') : null })
+}))
+
+router.post('/studio-agent/runs/:runId/browser/:id', accessMiddleware, asyncHandler(async (req, res) => {
+  const { ownerId } = requireStudioPrincipal(res)
+  if (!finishBrowserRender(ownerId, req.params.runId, req.get(channelHeader) ?? '', req.params.id, req.body)) {
+    return sendStudioError(res, 409, 'WORK_CONFLICT', 'Invalid or expired browser render')
+  }
+  sendStudioSuccess(res, { accepted: true })
+}))
 
 router.post('/studio-agent/sessions', accessMiddleware, asyncHandler(async (req, res) => {
   const parsed = parseStudioCreateSessionRequest(req.body)

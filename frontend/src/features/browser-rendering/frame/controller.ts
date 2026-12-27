@@ -1,3 +1,4 @@
+import type { Caption } from '../captions';
 import { BrowserRenderError, initialRenderState, type RenderSessionState } from '../types';
 import { detectBrowserRenderSupport } from '../capabilities';
 import {
@@ -39,13 +40,13 @@ export class FrameController {
   #audioUnlocked = false;
   #exporting = false;
 
-  async exportMp4(): Promise<ArrayBuffer> {
+  async exportMp4(captions?: Caption[]): Promise<ArrayBuffer> {
     if (!this.#player || !this.#state.ready || this.#exporting) throw new Error('Preview not ready');
     this.pause();
     this.#exporting = true;
     try {
       const { width, height } = this.#input.resolution;
-      return await this.#player.exportMp4(width, height, this.#input.frameRate);
+      return await this.#player.exportMp4(width, height, this.#input.frameRate, captions);
     } finally {
       this.#exporting = false;
     }

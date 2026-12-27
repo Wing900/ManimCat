@@ -5,13 +5,7 @@ import { createManimRenderJobId } from '../manim-render-port'
 import type { StudioRenderDriver } from '../../../render/studio-render-driver'
 import { manimRenderToolParameters } from '../../../tools/tool-parameters'
 import { createStudioRender } from '../../../domain/factories'
-import { publishStudioRenderUpdated } from '../../../render/render-events'
-import {
-  executeStudioRenderLifecycle,
-  studioRenderFailureMessage,
-  studioRenderFailureStatus
-} from '../../../render/render-lifecycle'
-import { STUDIO_RENDER_ACTIVE_STATUSES } from '../../../render/render-status-transitions'
+import { executeStudioRenderLifecycle } from '../../../render/render-lifecycle'
 import { waitForStudioRenderResult } from '../../../render/wait-for-render-result'
 import { resolveJobTimeoutMs } from '../../../../utils/job-timeout'
 import { StudioRunCancelledError } from '../../../runtime/execution/run-cancellation'
@@ -57,6 +51,7 @@ async function executeRenderTool(
 
   return executeStudioRenderLifecycle({
     context,
+    code: input.code,
     createRender: () =>
       createStudioRender({
         ownerId: context.session.ownerId,
@@ -103,22 +98,5 @@ async function executeRenderTool(
         metadata: { renderId: render.id, jobId, outputMode, quality, phase: 'render' },
       }
     },
-    markFailed: async (render, renderStore, error) => {
-      // The Manim job runs in the queue, so a completion may already have landed: only a render
-      // still in an active status may be marked failed.
-      const transition = await renderStore.transitionStatus({
-        ownerId: context.session.ownerId,
-        renderId: render.id,
-        expectedJobId: jobId,
-        from: STUDIO_RENDER_ACTIVE_STATUSES,
-        patch: {
-          status: studioRenderFailureStatus(error),
-          error: studioRenderFailureMessage(error),
-        }
-      })
-      if (transition.applied && transition.render) {
-        publishStudioRenderUpdated(context.eventBus, transition.render)
-      }
-    }
   })
 }

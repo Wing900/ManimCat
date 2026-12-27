@@ -82,6 +82,7 @@ function App() {
   const [lastCompletedResult, setLastCompletedResult] = useState<JobResult | null>(null);
   const [screen, setScreen] = useState<Screen>('classic');
   const [exitSliding, setExitSliding] = useState(false);
+  const studioEnabled = !document.head.querySelector('meta[name="manimcat-studio"][content="disabled"]');
   const [activeStudioKind, setActiveStudioKind] = useState<StudioKind>('manim');
   const [entering, setEntering] = useState(false);
   const [classicReturning, setClassicReturning] = useState(false);
@@ -101,7 +102,7 @@ function App() {
   useEffect(() => {
     // 部署形态在启动时问一次：UI 的两个装配点读这个已解析的值，所以在打开工作区之前就该有答案。
     // 失败时它保持 `server`，所以这里不需要 await，也不需要错误分支。
-    void loadStudioDataMode();
+    if (studioEnabled) void loadStudioDataMode();
   }, []);
 
   useEffect(() => {
@@ -471,7 +472,7 @@ function App() {
             browserPreflightStatus={browserPreflight.status}
             browserPreflightMessage={browserPreflight.message}
             onConceptChange={setConcept}
-            onSecretStudioOpen={handleOpenStudio}
+            onSecretStudioOpen={studioEnabled ? handleOpenStudio : undefined}
             onSubmit={handleSubmit}
             onRepaired={status === 'completed' && !currentCode && !aiModifyOpen ? acceptBrowserRepair : undefined}
             onCodeChange={setCurrentCode}

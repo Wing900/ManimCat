@@ -1,15 +1,9 @@
 import { createStudioRender } from '../../../domain/factories'
 import type { StudioToolDefinition, StudioToolResult } from '../../../domain/types'
 import type { StudioRuntimeBackedToolContext } from '../../../runtime/tools/tool-runtime-context'
-import { throwIfStudioRunCancelled } from '../../../runtime/execution/run-cancellation'
 import type { StudioRenderDriver } from '../../../render/studio-render-driver'
 import { plotRenderToolParameters } from '../../../tools/tool-parameters'
-import { publishStudioRenderUpdated } from '../../../render/render-events'
-import {
-  executeStudioRenderLifecycle,
-  studioRenderFailureMessage,
-  studioRenderFailureStatus
-} from '../../../render/render-lifecycle'
+import { executeStudioRenderLifecycle } from '../../../render/render-lifecycle'
 
 interface PlotRenderToolInput {
   concept: string
@@ -43,6 +37,7 @@ async function executePlotRenderTool(
 
   return executeStudioRenderLifecycle({
     context,
+    code: input.code,
     createRender: () => {
       const render = createStudioRender({
         ownerId: context.session.ownerId,
@@ -64,7 +59,7 @@ async function executePlotRenderTool(
       render.metadata = { ...(render.metadata ?? {}), renderId: render.id }
       return render
     },
-    execute: async (render, renderStore) => {
+    execute: async (render, _store, complete) => {
       context.setToolMetadata?.({
         title,
         metadata: {
@@ -79,44 +74,18 @@ async function executePlotRenderTool(
         code: input.code,
         signal: context.abortSignal,
       })
-      throwIfStudioRunCancelled(context.abortSignal)
-      const attachments = result.attachments ?? []
-      const completed = await renderStore.update(context.session.ownerId, render.id, {
-        status: 'completed',
-        attachments,
-        metadata: {
-          ...(render.metadata ?? {}),
-          ...(result.metadata ?? {}),
-        },
-      })
-      if (!completed) {
-        throw new Error('Render record disappeared before completion')
-      }
-      publishStudioRenderUpdated(context.eventBus, completed)
-
+      await complete(result)
       return {
         title,
         output: `version: ${render.metadata?.label}\noutput_directory: ${render.metadata?.workspaceOutputDirectory}\nplot_render_id: ${render.id}`,
-        attachments,
+        attachments: result.attachments,
         metadata: {
           renderId: render.id,
           phase: 'render',
           diagnosticCount: 0,
-          imageCount: result.metadata?.imageCount,
-          scriptPath: completed.metadata?.scriptPath,
-          imagePaths: completed.metadata?.imagePaths,
+          ...result.metadata,
         },
       }
     },
-    markFailed: async (render, renderStore, error) => {
-      const failedRender = await renderStore.update(context.session.ownerId, render.id, {
-        status: studioRenderFailureStatus(error),
-        error: studioRenderFailureMessage(error),
-      })
-      if (failedRender) {
-        publishStudioRenderUpdated(context.eventBus, failedRender)
-      }
-    }
   })
 }
-

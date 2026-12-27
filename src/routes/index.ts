@@ -21,6 +21,7 @@ import referenceImageUploadRouter from './reference-image-upload.route'
 import renderFailuresRouter from './render-failures.route'
 import problemFrameRouter from './problem-frame.route'
 import runtimeConfigRouter from './runtime-config.route'
+import { isStudioEnabled } from '../config/studio-data-mode'
 import studioAgentRouter from './studio-agent.route'
 import hardsubRouter from './hardsub.route'
 
@@ -43,7 +44,7 @@ router.use('/api', referenceImageUploadRouter)
 router.use('/api', problemFrameRouter)
 router.use('/api', runtimeConfigRouter)
 router.use('/api', hardsubRouter)
-router.use('/api', studioAgentRouter)
+if (isStudioEnabled()) router.use('/api', studioAgentRouter)
 router.use('/api/metrics', metricsRouter)
 router.use('/api/admin', renderFailuresRouter)
 

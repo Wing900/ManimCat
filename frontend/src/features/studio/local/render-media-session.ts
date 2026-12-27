@@ -27,7 +27,7 @@ export function createRenderMediaSession(input: {
       const stored = await input.store.getRender(identity.sessionId, render.id)
       if (abort.signal.aborted) return
       if (stored?.videoRef) url = await input.store.getVideoUrl(stored.videoRef)
-      if (!url && !abort.signal.aborted) {
+      if (!url && !abort.signal.aborted && render.metadata?.renderTarget !== 'browser') {
         const videoRef = await captureStudioRenderMedia({
           ...identity, renderId: render.id, signal: abort.signal,
           deps: { ...input.deps, putVideo: (blob, mime) => input.store.putRenderVideo(render, blob, mime) },

@@ -84,6 +84,7 @@ export interface NarrationManifest {
 
 /** Backend result handed back to orchestration/render; paths are server-generated. */
 export interface NarrationAssets {
+  captions?: import('./subtitles').SubtitleCue[]
   manifestPath: string
   audioPath: string
   duration: number

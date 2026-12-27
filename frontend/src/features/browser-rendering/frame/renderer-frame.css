@@ -122,21 +122,6 @@ body {
   word-break: break-word;
 }
 
-#badge {
-  position: absolute;
-  right: 0.7rem;
-  bottom: 0.55rem;
-  padding: 0.18rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(11, 13, 15, 0.72);
-  color: var(--muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.03em;
-  pointer-events: none;
-  z-index: 2;
-}
-
 #audio {
   position: absolute;
   left: 50%;

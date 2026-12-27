@@ -16,7 +16,9 @@ function readVisibleCapture(state: StudioCinemaState, sessionId: string | null) 
   if (!sessionId || state.session.id !== sessionId || !state.selectedSceneId) return []
   const scene = state.scenes[buildStudioCinemaSceneKey({ sessionId, sceneId: state.selectedSceneId })]
   if (!scene) return []
-  const render = selectStudioCinemaDisplayRender(scene).render
+  const { render: displayed, newestSuccess } = selectStudioCinemaDisplayRender(scene)
+  const render = newestSuccess?.metadata?.renderTarget === 'browser' && newestSuccess.outputMode === 'video'
+    ? newestSuccess : displayed
   return [{ identity: scene.identity, renders: render ? [render] : [] }]
 }
 

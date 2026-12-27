@@ -370,10 +370,10 @@ export function selectStudioCinemaDisplayRender(scene: StudioCinemaSceneState): 
     }
 
     // A locally captured copy wins, so playback survives the server deleting the file after delivery.
-    const media = preferStudioCinemaLocalVideo(
-      readStudioCinemaPlayableMedia(render.attachments),
-      scene.localVideoUrls?.[render.id]
-    )
+    const localUrl = scene.localVideoUrls?.[render.id]
+    const media = localUrl && render.metadata?.renderTarget === 'browser' && render.outputMode === 'video'
+      ? { kind: 'video' as const, url: localUrl, attachment: { kind: 'file' as const, path: localUrl, mimeType: 'video/mp4' } }
+      : preferStudioCinemaLocalVideo(readStudioCinemaPlayableMedia(render.attachments), localUrl)
     if (media && (!displayed || isLaterRender(render, displayed))) {
       displayed = render
       displayedMedia = media
@@ -442,9 +442,10 @@ export function selectStudioCinemaUserStatus(scene: StudioCinemaSceneState): Stu
     }
     return { code: scene.feedback.code, kind: scene.feedback.needsReconciliation ? 'recoverable' : 'failed' }
   }
-  if (latestRun && (latestRun.status === 'failed' || latestRun.status === 'cancelled')) {
+  if (latestRun?.status === 'cancelled') return { code: 'run_cancelled', kind: 'idle' }
+  if (latestRun?.status === 'failed') {
     const interrupted =
-      latestRun.status === 'failed' && latestRun.error === STUDIO_CINEMA_INTERRUPTED_RUN_ERROR
+      latestRun.error === STUDIO_CINEMA_INTERRUPTED_RUN_ERROR
     return { code: interrupted ? 'run_interrupted' : `run_${latestRun.status}`, kind: 'failed' }
   }
   if (latestRender && latestRender.status === 'failed') {
@@ -467,9 +468,8 @@ function isSceneRecordBusy(scene: StudioCinemaSceneState): boolean {
 
 function hasSceneFailedOutcome(scene: StudioCinemaSceneState): boolean {
   const latestRun = selectStudioCinemaLatestRun(scene)
-  if (latestRun && (latestRun.status === 'failed' || latestRun.status === 'cancelled')) {
-    return true
-  }
+  if (latestRun?.status === 'cancelled') return false
+  if (latestRun?.status === 'failed') return true
   const latestRender = selectStudioCinemaLatestRender(scene)
   return latestRender?.status === 'failed'
 }

@@ -35,6 +35,7 @@ test('publishes narration under the renderCacheKey bucket and reuses it for a ne
   const key = `test-narration-reuse-${process.pid}-${Date.now()}`
   const fixtureDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'narration-reuse-src-'))
   const fixture = writeFixture(fixtureDirectory, 'narration.wav')
+  const captions = [{ start: 0.5, end: 2, text: '圆的半径' }]
   const firstJob = 'job-original'
   const secondJob = 'job-quality-rerender'
 
@@ -43,7 +44,7 @@ test('publishes narration under the renderCacheKey bucket and reuses it for a ne
       renderCacheKey: key,
       jobId: firstJob,
       config: { enabled: true, voice: 'zh-CN-XiaoxiaoNeural', rate: '+0%' },
-      assets: { manifestPath: fixture.manifestPath, audioPath: fixture.audioPath, duration: 12.5 }
+      assets: { captions, manifestPath: fixture.manifestPath, audioPath: fixture.audioPath, duration: 12.5 }
     })
 
     const assets = resolveReusedNarration(key, secondJob)
@@ -52,6 +53,7 @@ test('publishes narration under the renderCacheKey bucket and reuses it for a ne
     assert.ok(assets.manifestPath.startsWith(sharedDirectory))
     assert.ok(assets.audioPath.startsWith(sharedDirectory))
     assert.equal(assets.duration, 12.5)
+    assert.deepEqual(assets.captions, captions)
     assert.ok(fs.existsSync(assets.audioPath))
 
     const manifest = JSON.parse(fs.readFileSync(assets.manifestPath, 'utf8')) as {

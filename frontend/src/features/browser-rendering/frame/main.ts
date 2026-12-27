@@ -17,10 +17,9 @@ import { ImageFrameController } from './image-controller';
 const stageElement = document.querySelector<HTMLDivElement>('#stage')!;
 const shieldElement = document.querySelector<HTMLDivElement>('#shield')!;
 const overlayElement = document.querySelector<HTMLDivElement>('#overlay')!;
-const badgeElement = document.querySelector<HTMLDivElement>('#badge')!;
 const audioButton = document.querySelector<HTMLButtonElement>('#audio')!;
 
-if (!stageElement || !shieldElement || !overlayElement || !badgeElement || !audioButton) {
+if (!stageElement || !shieldElement || !overlayElement || !audioButton) {
   throw new Error('The browser renderer frame is missing its DOM');
 }
 
@@ -113,24 +112,11 @@ function updateAudioControl(state: RenderSessionState): void {
   audioButton.textContent = '启用旁白';
 }
 
-function updateBadge(state: RenderSessionState): void {
-  const parts: string[] = [];
-  if (state.audio === 'locked' && state.ready) parts.push('旁白待启用');
-  else if (state.narration === 'included') parts.push('旁白音轨');
-  else if (state.narration === 'pending') parts.push('旁白准备中');
-  else if (state.narration === 'error') parts.push('旁白错误');
-  else parts.push('无旁白');
-  if (state.cjk === 'loaded') parts.push('中文字体');
-  if (state.visualCheck === 'unavailable') parts.push('画面未取样');
-  badgeElement.textContent = parts.join(' · ');
-}
-
 function postState(state: RenderSessionState): void {
   if (!activeSessionId) return;
-  updateBadge(state);
   updateAudioControl(state);
   if (state.error) showError(state.error);
-  else if (state.statusText) showStatus(state.statusText);
+  else if (state.audio === 'locked' && state.statusText) showStatus(state.statusText);
   else {
     shieldElement.hidden = true;
     overlayElement.hidden = true;
@@ -178,14 +164,12 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     shieldElement.hidden = true;
     overlayElement.hidden = true;
     overlayElement.replaceChildren();
-    badgeElement.textContent = '';
     audioButton.hidden = true;
     let created: ImageFrameController;
     try {
       created = new ImageFrameController(canvas, message.input, {
       onProgress: (progress) => {
         if (!activeSessionId) return;
-        if (progress.statusText) showStatus(progress.statusText);
         post({
           v: BROWSER_RENDER_PROTOCOL_VERSION,
           type: 'image:progress',
@@ -213,7 +197,6 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       },
       onComplete: (count) => {
         if (!activeSessionId) return;
-        showStatus('图片已完成');
         post({
           v: BROWSER_RENDER_PROTOCOL_VERSION,
           type: 'image:complete',
@@ -354,7 +337,6 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     shieldElement.hidden = true;
     overlayElement.hidden = true;
     overlayElement.replaceChildren();
-    badgeElement.textContent = '';
     audioButton.hidden = true;
     return;
   }
@@ -367,7 +349,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
           typeof result === 'string' ? [] : [result]);
       }
     };
-    void controller.exportMp4().then(send, (error) => send(String(error).slice(0, 1000)));
+    void controller.exportMp4(message.captions).then(send, (error) => send(String(error).slice(0, 1000)));
     return;
   }
   if (message.type === 'playback:play') controller.play();
@@ -384,6 +366,5 @@ if (!parentOrigin) {
     ),
   );
 } else {
-  showStatus('渲染器已就绪');
   post({ v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'frame:ready' });
 }

@@ -1,5 +1,7 @@
+import { startStudioRun, stopBrowserRun } from './browser-render'
 import { StudioApiRequestError, getStudioAuthHeaders, studioRequest } from './client'
 import type {
+  StudioKind,
   StudioCreateRunInput,
   StudioCreateSceneRunInput,
   StudioCreateSceneRunResponse,
@@ -17,6 +19,8 @@ import type {
  * valid and keep their exact behavior.
  */
 export interface StudioRequestOptions {
+  studioKind?: StudioKind
+  localIdentity?: { sessionId: string; sceneId: string }
   signal?: AbortSignal
 }
 
@@ -154,11 +158,7 @@ export async function reorderStudioScenes(
 }
 
 export async function createStudioRun(input: StudioCreateRunInput): Promise<CreateRunResponse> {
-  return studioRequest<CreateRunResponse>('/runs', {
-    method: 'POST',
-    headers: getStudioAuthHeaders('application/json'),
-    body: JSON.stringify(input),
-  })
+  return startStudioRun('/runs', input, { sessionId: input.sessionId })
 }
 
 /** Nested Scene Run path: Session and Scene identity live in the URL, never in the body. */
@@ -176,18 +176,15 @@ export async function createStudioSceneRun(
   input: StudioCreateSceneRunInput,
   options?: StudioRequestOptions,
 ): Promise<StudioCreateSceneRunResponse> {
-  return studioRequest<StudioCreateSceneRunResponse>(buildStudioSceneRunPath(sessionId, sceneId), {
-    method: 'POST',
-    headers: getStudioAuthHeaders('application/json'),
-    body: JSON.stringify(input),
-    signal: options?.signal,
-  })
+  return startStudioRun(buildStudioSceneRunPath(sessionId, sceneId), input,
+    options?.localIdentity ?? { sessionId, sceneId }, options?.signal, options?.studioKind)
 }
 
 export async function cancelStudioRun(input: {
   runId: string
   reason?: string
 }): Promise<CancelRunResponse> {
+  stopBrowserRun(input.runId)
   return studioRequest<CancelRunResponse>(`/runs/${encodeURIComponent(input.runId)}/cancel`, {
     method: 'POST',
     headers: getStudioAuthHeaders('application/json'),

@@ -245,6 +245,7 @@ function buildNarrationPayload(
   const published = writeBrowserRenderNarration(jobId, assets.audioPath)
   return {
     manifest,
+    ...(assets.captions?.length ? { captions: assets.captions } : {}),
     audioUrl: browserRenderNarrationUrl(jobId, published.sha256),
     mimeType: 'audio/wav',
     byteLength: published.byteLength,

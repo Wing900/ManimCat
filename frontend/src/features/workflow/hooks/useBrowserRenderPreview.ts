@@ -32,7 +32,7 @@ export interface BrowserRenderPreviewModel {
   error: Error | null;
   configFailure: BrowserRendererConfigFailure | null;
   capabilityFailure: Extract<BrowserRenderCapability, { supported: false }> | null;
-  exportMp4: () => Promise<ArrayBuffer>;
+  exportMp4: (burn: boolean) => Promise<ArrayBuffer>;
   play: () => void;
   pause: () => void;
   seek: (seconds: number) => void;
@@ -201,9 +201,9 @@ export function useBrowserRenderPreview(
     error,
     configFailure,
     capabilityFailure,
-    exportMp4: async () => {
+    exportMp4: async (burn) => {
       if (!sessionRef.current) throw new Error('Session unavailable');
-      return sessionRef.current.exportMp4();
+      return sessionRef.current.exportMp4(burn ? payload.narration?.captions : undefined);
     },
     play,
     pause,

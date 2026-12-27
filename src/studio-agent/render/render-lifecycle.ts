@@ -1,7 +1,10 @@
+import { browserChannel, requestBrowserRender } from './browser-render'
+import { STUDIO_RENDER_ACTIVE_STATUSES } from './render-status-transitions'
 import type { StudioRender, StudioToolResult } from '../domain/types'
+import type { StudioRenderExecutionResult } from './studio-render-driver'
 import type { StudioRenderStore } from '../domain/store-types'
 import type { StudioRuntimeBackedToolContext } from '../runtime/tools/tool-runtime-context'
-import { isStudioRunCancelledError, throwIfStudioRunCancelled } from '../runtime/execution/run-cancellation'
+import { StudioRunCancelledError, isStudioRunCancelledError, throwIfStudioRunCancelled } from '../runtime/execution/run-cancellation'
 import { publishStudioRenderUpdated } from './render-events'
 import { reserveRenderOutputWorkspace } from './render-output-workspace'
 
@@ -19,17 +22,11 @@ export interface StudioRenderLifecycleInput {
   /** Builds the kind-specific record: Manim queues a job, Plot runs a script inline. */
   createRender: () => StudioRender
   /** Runs once the record exists, and builds the Tool result. */
-  execute: (render: StudioRender, renderStore: StudioRenderStore) => Promise<StudioToolResult>
-  /** Marks the record when `execute` throws. The shell re-raises the error afterwards. */
-  markFailed: (render: StudioRender, renderStore: StudioRenderStore, error: unknown) => Promise<void>
+  execute: (render: StudioRender, renderStore: StudioRenderStore,
+    complete: (result: StudioRenderExecutionResult) => Promise<void>) => Promise<StudioToolResult>
+  code: string
 }
 
-/**
- * The thin shell both render Tools share: require the render store, create and publish the record,
- * run the kind-specific execution, and mark the record when anything throws. Everything
- * kind-specific — the record, the Port call, the Tool result, the failure transition — stays in the
- * Tool. This is deliberately not a render framework.
- */
 export async function executeStudioRenderLifecycle(
   input: StudioRenderLifecycleInput
 ): Promise<StudioToolResult> {
@@ -40,18 +37,50 @@ export async function executeStudioRenderLifecycle(
   }
 
   const render = input.createRender()
+  const channel = browserChannel.getStore()
+  if (channel) {
+    delete render.jobId
+    render.status = 'running'
+  }
   render.metadata = {
+    ...(channel ? { renderTarget: 'browser' } : {}),
     ...render.metadata,
     ...reserveRenderOutputWorkspace(context.session.directory, render.sceneId),
   }
   const created = await renderStore.create(render)
   publishStudioRenderUpdated(context.eventBus, created)
 
+  const transition = async (patch: Partial<StudioRender> & { status: StudioRender['status'] }) => {
+    const result = await renderStore.transitionStatus({
+      ownerId: render.ownerId, renderId: render.id, from: STUDIO_RENDER_ACTIVE_STATUSES,
+      expectedJobId: render.jobId, patch,
+    })
+    if (result.applied && result.render) publishStudioRenderUpdated(context.eventBus, result.render)
+    return result.applied
+  }
+
+  const complete = async (result: StudioRenderExecutionResult) => {
+    throwIfStudioRunCancelled(context.abortSignal)
+    const metadata = { ...render.metadata, ...result.metadata }
+    if (!await transition({ status: 'completed', attachments: result.attachments, metadata })) {
+      throw new StudioRunCancelledError()
+    }
+  }
+
   try {
     throwIfStudioRunCancelled(context.abortSignal)
-    return await input.execute(render, renderStore)
+    if (!channel) return await input.execute(render, renderStore, complete)
+    context.setToolMetadata?.({ title: render.title, metadata: { renderId: render.id, phase: 'render' } })
+    const attachments = await requestBrowserRender(channel, render, input.code, context.abortSignal)
+    const metadata = attachments.length ? { imageCount: attachments.length } : {}
+    await complete({ status: 'completed', attachments, metadata })
+    return {
+      title: render.title, attachments,
+      output: 'Browser render completed. Media saved in the browser. Render ID ' + render.id,
+      metadata: { renderId: render.id, phase: 'render', ...metadata },
+    }
   } catch (error) {
-    await input.markFailed(render, renderStore, error)
+    await transition({ status: studioRenderFailureStatus(error), error: studioRenderFailureMessage(error) })
     throw error
   }
 }

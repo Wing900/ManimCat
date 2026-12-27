@@ -1,3 +1,4 @@
+import { parseCaptions, type Caption } from './captions';
 import {
   BROWSER_RENDER_PROTOCOL_VERSION,
   BrowserRenderError,
@@ -99,6 +100,7 @@ export class BrowserRenderSession {
   #renderTimer: ReturnType<typeof setTimeout> | undefined;
   #imageDeferred: Deferred<void> | null = null;
   #imageListeners = new Set<(event: BrowserImageEvent) => void>();
+  #plot = false;
   #imageMode = false;
   #imageExpectedIndexes = new Set<number>();
   #imageReceivedIndexes = new Set<number>();
@@ -325,6 +327,7 @@ export class BrowserRenderSession {
     if (this.#disposed) {
       throw new BrowserRenderError('disposed', 'The render session is disposed');
     }
+    this.#plot = input.engine === 'matplotlib';
     this.#imageMode = true;
     this.#activeSessionId = normalized.sessionId;
     this.#imageExpectedCount = normalized.blocks.length;
@@ -346,6 +349,7 @@ export class BrowserRenderSession {
       sessionId: normalized.sessionId,
       input: {
         sessionId: normalized.sessionId,
+        ...(this.#plot ? { engine: 'matplotlib' as const } : {}),
         blocks: normalized.blocks,
         frameRate: normalized.frameRate,
         resolution: normalized.resolution,
@@ -391,14 +395,15 @@ export class BrowserRenderSession {
 
   #export: Deferred<ArrayBuffer> | null = null;
 
-  async exportMp4(): Promise<ArrayBuffer> {
+  async exportMp4(captions?: Caption[]): Promise<ArrayBuffer> {
+    if (captions && !parseCaptions(captions)) throw new Error('Invalid captions');
     if (this.#export || !this.#state.ready || !this.#activeSessionId || this.#imageMode) {
       throw new Error('Video export unavailable');
     }
     const request = deferred<ArrayBuffer>();
     this.#export = request;
     try {
-      this.#post({ v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export', sessionId: this.#activeSessionId });
+      this.#post({ v: BROWSER_RENDER_PROTOCOL_VERSION, type: 'video:export', sessionId: this.#activeSessionId, captions });
       return await request.promise;
     } finally {
       this.#export = null;
@@ -579,10 +584,11 @@ export class BrowserRenderSession {
         return;
       }
       if (
-        !this.#imageExpectedIndexes.has(message.index) ||
+        (this.#plot
+          ? message.index !== this.#imageReceived || message.index >= MAX_IMAGE_BLOCKS
+          : !this.#imageExpectedIndexes.has(message.index) ||
+            message.width !== this.#imageWidth || message.height !== this.#imageHeight) ||
         this.#imageReceivedIndexes.has(message.index) ||
-        message.width !== this.#imageWidth ||
-        message.height !== this.#imageHeight ||
         !isPng(message.bytes)
       ) {
         this.#protocolError('Renderer sent an invalid or duplicate image block');
@@ -609,8 +615,8 @@ export class BrowserRenderSession {
     if (message.type === 'image:complete') {
       if (!this.#imageMode || this.#failed) return;
       if (
-        message.count !== this.#imageExpectedCount ||
-        this.#imageReceived !== this.#imageExpectedCount
+        (!this.#plot && message.count !== this.#imageExpectedCount) ||
+        this.#imageReceived !== message.count
       ) {
         this.#protocolError('Renderer completed an image batch with missing blocks');
         return;

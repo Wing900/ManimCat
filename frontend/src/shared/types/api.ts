@@ -279,6 +279,7 @@ export interface BrowserRenderCueManifest {
 }
 
 export interface BrowserRenderNarrationPayload {
+  captions?: import('../../features/browser-rendering/captions').Caption[];
   manifest: BrowserRenderCueManifest;
   audioUrl: string;
   mimeType: 'audio/wav';

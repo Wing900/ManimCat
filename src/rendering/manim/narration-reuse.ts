@@ -186,6 +186,7 @@ export function publishNarrationForReuse(options: {
         manifestPath,
         audioPath: rewritten.audioPath,
         duration: rewritten.duration,
+        ...(assets.captions?.length ? { captions: assets.captions } : {}),
         ...(subtitleSrtPath ? { subtitleSrtPath } : {}),
         ...(subtitleVttPath ? { subtitleVttPath } : {}),
         ...(assets.subtitleLanguage ? { subtitleLanguage: assets.subtitleLanguage } : {})
@@ -283,6 +284,7 @@ export function resolveReusedNarration(
       manifestPath,
       audioPath: manifest.audioPath,
       duration: manifest.duration,
+      ...(state.assets.captions?.length ? { captions: state.assets.captions } : {}),
       ...(subtitleSrtPath ? { subtitleSrtPath } : {}),
       ...(subtitleVttPath ? { subtitleVttPath } : {}),
       ...(typeof state.assets.subtitleLanguage === 'string'

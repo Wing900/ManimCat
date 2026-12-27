@@ -785,6 +785,7 @@ async function writeSubtitles(options: WriteSubtitlesOptions): Promise<Partial<N
     language
   })
   return {
+    captions: cues,
     subtitleSrtPath: srtPath,
     subtitleVttPath: vttPath,
     subtitleLanguage: language

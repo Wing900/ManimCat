@@ -55,6 +55,8 @@ describe('studio scene transport contract', () => {
   })
 
   it('posts a scene run to the nested URL and keeps identity out of the body', async () => {
+    localStorage.setItem('manimcat_settings', JSON.stringify({ rendering: { target: 'cloud' } }))
+    localStorage.setItem('manimcat_settings_version', '10')
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -87,6 +89,19 @@ describe('studio scene transport contract', () => {
     expect(buildStudioSceneRunPath('session 1', 'scene/2')).toBe(
       '/sessions/session%201/scenes/scene%2F2/runs',
     )
+  })
+
+  it('stops before model admission if the browser renderer is missing', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubEnv('VITE_BROWSER_RENDERER_URL', '')
+    try {
+      await expect(createStudioSceneRun('session', 'scene', { inputText: 'plot' }))
+        .rejects.toThrow('VITE_BROWSER_RENDERER_URL')
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('parses the scene scope of supported frames and ignores legacy, connected and unknown ones', () => {

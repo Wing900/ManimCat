@@ -251,6 +251,9 @@ export function CinemaScreen({
               false,
             )
           : null}
+        {state === 'cancelled'
+          ? placeholder('studio.runStatus.cancelled', 'studio.cinema.screenEmptyHint', undefined, false)
+          : null}
         {state === 'media_gap'
           ? placeholder('studio.cinema.screenMediaGapTitle', 'studio.cinema.screenMediaGapHint')
           : null}
