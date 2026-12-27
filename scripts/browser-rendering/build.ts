@@ -24,7 +24,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { securityHeaders } from './security-headers.mjs';
+import { securityHeaders } from './security-headers.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -32,15 +32,15 @@ const FRONTEND_ROOT = join(REPO_ROOT, 'frontend');
 const requireFromFrontend = createRequire(join(FRONTEND_ROOT, 'package.json'));
 const vitePackage = requireFromFrontend.resolve('vite/package.json');
 const viteBin = join(dirname(vitePackage), 'bin', 'vite.js');
-const prepareScript = join(HERE, 'prepare-assets.mjs');
-const engineScript = join(HERE, 'build-engine.mjs');
+const prepareScript = join(HERE, 'prepare-assets.ts');
+const engineScript = join(HERE, 'build-engine.ts');
 const assetRoot = join(FRONTEND_ROOT, 'browser-rendering-assets');
 const publicRoot = join(FRONTEND_ROOT, '..', 'public');
 const rendererRoot = join(FRONTEND_ROOT, 'dist-browser-renderer');
 const passthrough = process.argv.slice(2);
 const preparationArgs = passthrough.includes('--force') ? ['--force'] : [];
 
-function run(command, args, cwd, label) {
+function run(command: string, args: string[], cwd: string, label: string) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) {

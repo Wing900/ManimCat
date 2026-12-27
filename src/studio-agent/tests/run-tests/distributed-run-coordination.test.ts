@@ -65,7 +65,7 @@ import {
   type Deferred
 } from '../support/fake-studio-run-coordinator'
 import { RecordingEventBus } from '../support/recording-event-bus'
-import { run, createTestDriverRegistry } from './factories'
+import { run, createWorkspace, createTestDriverRegistry } from './factories'
 
 const OWNER_ID = 'owner-1'
 const RUN_START_REASON = 'user pressed stop'
@@ -79,7 +79,7 @@ function createSession(overrides: { title?: string } = {}): StudioSession {
     ownerId: OWNER_ID,
     agentType: 'builder',
     title: overrides.title ?? 'Scene',
-    directory: 'C:/tmp/studio-workspace'
+    directory: workspaceRoot
   })
 }
 
@@ -648,7 +648,18 @@ function eventsOfType(events: StudioAgentEvent[], type: StudioAgentEvent['type']
   return events.filter((event) => event.type === type)
 }
 
+let workspaceRoot: string
+
 export async function runDistributedRunCoordinationTests(): Promise<void> {
+  workspaceRoot = await createWorkspace()
+  try {
+    await runSuite()
+  } finally {
+    fs.rmSync(workspaceRoot, { recursive: true, force: true })
+  }
+}
+
+async function runSuite(): Promise<void> {
   // ---------------------------------------------------------------------------------------
   // Lease primitives
   // ---------------------------------------------------------------------------------------

@@ -322,10 +322,26 @@ Agent 模式不是 Workflow 的附属页面，而是一套独立的 Studio runti
 
 ManimCat 早期版本包含 `manim-video-generator`（MIT）的代码。历史 Commit 与历史发布继续受当时发布的许可条款约束。当前版本已删除或独立重写对应实现。
 
+## 本地开发与验证
+
+推荐 Node.js 22.18+（22.x）或 24 LTS，直接运行 TypeScript 工程脚本。根目录和前端分别安装依赖。生产容器仍由 Bun 编译后端。
+
+```bash
+npm ci
+npm --prefix frontend ci
+npm run typecheck
+npm test
+npm run build
+```
+
+- `npm run dev` 启动 API 和主站。浏览器渲染需要独立来源，在另一终端执行 `npm --prefix frontend run dev:browser-renderer`。首次准备引擎需要 Docker 和网络。
+- `npm --prefix frontend run build:browser-renderer` 同时生成主站和隔离渲染页。发布前分别检查主站的 `/health` 和渲染域的 `/renderer`，并验证旁白视频的字幕开关。
+- HTTP 渲染测试需要独立的测试队列、启用 Studio 和支持服务端沙箱的 Linux 环境。在同一网络命名空间运行 `npm run test:rendering:stub` 和 `npm run test:rendering`。默认连接本机 7860 端口的应用和 19001 端口的模拟上游。可用 `BASE_URL` 和 `STUB_BASE_URL` 覆盖。测试专用的 `scripts/rendering-e2e/Dockerfile.test` 复用生产镜像，提供 Node 和离线旁白测试音。
+
 ## 目录结构
 
 - `src/`、`frontend/`：后端与前端源码
-- `config/typescript/`：测试编译配置；共享的 `tsconfig.json` 保留在根目录
+- `config/typescript/`：脚本与测试编译配置。共享的 `tsconfig.json` 保留在根目录
 - `config/deploy/`：部署配置示例
 - `scripts/deploy/`：容器启动脚本
 - `scripts/`：Space 发布与目录数据构建工具

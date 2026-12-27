@@ -322,10 +322,26 @@ The current version of this repository is licensed under **AGPL-3.0-or-later**. 
 
 ManimCat early versions included code from `manim-video-generator` (MIT). Historical commits and historical releases remain governed by the license terms that were published with those versions. The current version has removed or independently rewritten the corresponding implementations.
 
+## Local development and verification
+
+Use Node.js 22.x from 22.18 onward or Node.js 24 LTS to run TypeScript scripts directly. Install the backend and frontend dependencies separately. The production build still compiles the backend with Bun.
+
+```bash
+npm ci
+npm --prefix frontend ci
+npm run typecheck
+npm test
+npm run build
+```
+
+- `npm run dev` starts the API and main site. For browser rendering, run `npm --prefix frontend run dev:browser-renderer` in another terminal for the separate origin. The first engine build needs Docker and network access.
+- `npm --prefix frontend run build:browser-renderer` builds both sites. Before release, check `/health` on the main site and `/renderer` on the renderer origin. Test both caption settings on a narrated video.
+- HTTP rendering tests need a separate queue, Studio enabled and a Linux host with server sandbox support. Run `npm run test:rendering:stub` and `npm run test:rendering` in the same network namespace as the app. The default ports are 7860 for the app and 19001 for the stub. Override with `BASE_URL` and `STUB_BASE_URL`. The test layer in `scripts/rendering-e2e/Dockerfile.test` adds Node and an offline narration fixture to the production image.
+
 ## Repository Layout
 
 - `src/`, `frontend/`: backend and frontend source
-- `config/typescript/`: test compilation configurations; the shared `tsconfig.json` stays at the root
+- `config/typescript/`: script and test configurations. The shared `tsconfig.json` stays at the root
 - `config/deploy/`: deployment configuration examples
 - `scripts/deploy/`: container startup scripts
 - `scripts/`: Space publishing and catalog build tools

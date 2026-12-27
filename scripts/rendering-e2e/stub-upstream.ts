@@ -5,9 +5,9 @@
  */
 import http from 'node:http'
 
-const PORT = Number(process.env.PR10_STUB_PORT || process.argv[2] || 19001)
-const HOST = process.env.PR10_STUB_HOST || '0.0.0.0'
-const MODEL = 'pr10-stub'
+const PORT = Number(process.env.E2E_STUB_PORT || process.argv[2] || 19001)
+const HOST = process.env.E2E_STUB_HOST || '127.0.0.1'
+const MODEL = 'e2e-stub'
 
 const VIDEO_CODE = [
   'from manimgx import *',
@@ -43,7 +43,7 @@ const BROKEN_CODE = [
   '',
   'class MainScene(Scene):',
   '    def construct(self):',
-  '        raise RuntimeError("PR10_RETRY")',
+  '        raise RuntimeError("E2E_RETRY")',
 ].join('\n')
 
 const IMAGE_CODE = [
@@ -64,7 +64,7 @@ const ISOLATION_CODE = [
   'def check_isolation():',
   "    assert not os.path.exists('/etc/passwd'), 'host /etc/passwd is visible'",
   "    assert not os.path.exists('/app/package.json'), 'host app tree is visible'",
-  "    assert os.environ.get('PR10_HOST_SECRET') is None, 'host environment secret leaked'",
+  "    assert os.environ.get('E2E_HOST_SECRET') is None, 'host environment secret leaked'",
   '    try:',
   "        with open('/input/blocked.txt', 'w') as handle:",
   "            handle.write('blocked')",
@@ -102,7 +102,15 @@ const HOSTILE_PLOT_CODE = [
   "os.symlink('/input/plot_script.py', 'plot_1.png')",
 ].join('\n')
 
-function textOf(content) {
+interface RequestBody {
+  messages?: { role: string; content: unknown }[]
+  tools?: { function?: { name?: string; parameters?: { properties?: object } } }[]
+  stream?: boolean
+}
+
+type Plan = { kind: 'tool'; name: string; args: object } | { kind: 'text'; content: string }
+
+function textOf(content: unknown) {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
     return content.map(part => {
@@ -114,7 +122,7 @@ function textOf(content) {
   return ''
 }
 
-function messageTexts(body) {
+function messageTexts(body: RequestBody) {
   const messages = Array.isArray(body?.messages) ? body.messages : []
   const systems = messages.filter(m => m.role === 'system').map(m => textOf(m.content)).join('\n')
   const users = messages.filter(m => m.role === 'user').map(m => textOf(m.content)).join('\n')
@@ -122,7 +130,7 @@ function messageTexts(body) {
   return { systems, users, hasToolResult }
 }
 
-function design(narration) {
+function design(narration: boolean) {
   const cuePlan = narration
     ? '\n<cue_plan>{"segments":[{"id":"s1","visuals":"A single dot is shown.","teaching":{"learningGoal":"See the dot.","narrationDraft":"This dot is the complete picture.","visualEvidence":"A dot on screen."},"cues":[{"id":"c1","meaning":"The dot appears.","action":"Show the dot."}]}]}</cue_plan>'
     : ''
@@ -137,7 +145,7 @@ function design(narration) {
   ].join('\n')
 }
 
-function planResponse(body) {
+function planResponse(body: RequestBody): Plan {
   const { systems, users, hasToolResult } = messageTexts(body)
   const tools = Array.isArray(body?.tools) ? body.tools : []
   const renderTool = tools.find(t => t?.function?.name === 'render')
@@ -150,8 +158,8 @@ function planResponse(body) {
       ? (users.includes('IMAGE') ? IMAGE_CODE : VIDEO_CODE)
       : (users.includes('hostile') ? HOSTILE_PLOT_CODE : PLOT_CODE)
     const args = isManim
-      ? { concept: 'PR10 Studio Manim', code, outputMode: 'video', quality: 'low' }
-      : { concept: 'PR10 Studio Matplotlib', code }
+      ? { concept: 'E2E Studio Manim', code, outputMode: 'video', quality: 'low' }
+      : { concept: 'E2E Studio Matplotlib', code }
     return { kind: 'tool', name: 'render', args }
   }
   if (renderTool && hasToolResult) {
@@ -164,7 +172,7 @@ function planResponse(body) {
       content: [
         '[[PATCH]]',
         '[[SEARCH]]',
-        '        raise RuntimeError("PR10_RETRY")',
+        '        raise RuntimeError("E2E_RETRY")',
         '[[REPLACE]]',
         '        self.add(Dot())',
         '        self.wait(0.2)',
@@ -183,8 +191,8 @@ function planResponse(body) {
   }
 
   if (systems.includes('# code-generation')) {
-    if (users.includes('PR10_ISOLATION')) return { kind: 'text', content: `### START ###\n${ISOLATION_CODE}\n### END ###` }
-    if (users.includes('PR10_RETRY')) return { kind: 'text', content: `### START ###\n${BROKEN_CODE}\n### END ###` }
+    if (users.includes('E2E_ISOLATION')) return { kind: 'text', content: `### START ###\n${ISOLATION_CODE}\n### END ###` }
+    if (users.includes('E2E_RETRY')) return { kind: 'text', content: `### START ###\n${BROKEN_CODE}\n### END ###` }
     if (/Output mode:\s*image/i.test(users)) return { kind: 'text', content: IMAGE_CODE }
     if (users.includes('旁白同步已开启') || users.includes('narrationCuePlan')) {
       return { kind: 'text', content: `### START ###\n${NARRATED_CODE}\n### END ###` }
@@ -203,7 +211,7 @@ function planResponse(body) {
   return { kind: 'text', content: 'ok' }
 }
 
-function chunkBase(id) {
+function chunkBase(id: string) {
   return { id, object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: MODEL }
 }
 
@@ -211,18 +219,20 @@ function usage() {
   return { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 }
 }
 
-function sendJson(res, payload) {
+function sendJson(res: http.ServerResponse, payload: unknown) {
   const body = JSON.stringify(payload)
   res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
   res.end(body)
 }
 
-function completionPayload(plan, stream) {
+function completionPayload(plan: Plan, stream: true): object[]
+function completionPayload(plan: Plan, stream: false): object
+function completionPayload(plan: Plan, stream: boolean): object | object[] {
   const id = `chatcmpl-${Date.now()}`
   if (plan.kind === 'tool') {
     const toolCall = {
       index: 0,
-      id: 'call_pr10',
+      id: 'call_e2e',
       type: 'function',
       function: { name: plan.name, arguments: JSON.stringify(plan.args) },
     }
@@ -271,7 +281,7 @@ const server = http.createServer((req, res) => {
   req.setEncoding('utf8')
   req.on('data', (chunk) => { raw += chunk })
   req.on('end', () => {
-    let body = {}
+    let body: RequestBody = {}
     try { body = JSON.parse(raw || '{}') } catch { /* keep empty */ }
     const plan = planResponse(body)
     if (!body.stream) {
@@ -291,5 +301,5 @@ const server = http.createServer((req, res) => {
 })
 
 server.listen(PORT, HOST, () => {
-  console.log(`PR10 stub upstream listening on ${HOST}:${PORT}`)
+  console.log(`E2E stub upstream listening on ${HOST}:${PORT}`)
 })

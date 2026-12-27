@@ -12,7 +12,7 @@ const REQUIRED_WHEELS = new Set([
   'svgelements',
 ]);
 
-// Build-time pins from scripts/browser-rendering/prepare-assets.mjs. This rejects an
+// Build-time pins from scripts/browser-rendering/prepare-assets.ts. This rejects an
 // obviously stale or mislabelled wheel entry; it is not a signature over the manifest.
 const PINNED_WHEELS: Record<string, string> = {
   manimgx: '0.1.1',
@@ -101,7 +101,7 @@ export function resolveAssetBase(): URL {
 }
 
 // Runtime integrity covers the wheel entries and narration_runtime.py. Pyodide core
-// files, its lockfile and loadPackage payloads are pinned by prepare-assets.mjs at
+// files, its lockfile and loadPackage payloads are pinned by prepare-assets.ts at
 // build time; this manifest is same-origin and unsigned, so deployment must treat the
 // renderer origin as immutable. Do not describe that build-time pinning as runtime
 // verification.
@@ -286,7 +286,7 @@ export async function loadWebEngine(bundle: AssetBundle): Promise<WebEngineAsset
   if (!entry) {
     throw new BrowserRenderError(
       'asset',
-      'Browser image rendering needs the patched engine assets. Run scripts/browser-rendering/build-engine.mjs and rebuild the renderer.',
+      'Browser image rendering needs the patched engine assets. Run scripts/browser-rendering/build-engine.ts and rebuild the renderer.',
     );
   }
   const jsUrl = sameOriginUrl(entry.js, bundle.manifestUrl, 'Browser engine JS');

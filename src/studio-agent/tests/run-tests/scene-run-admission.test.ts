@@ -15,7 +15,6 @@
 import type { StudioKind } from '../../domain/core-types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import {
   createLegacyRunExecutionScope,
@@ -54,7 +53,7 @@ import {
 import { createManimStudioRenderTool } from '../../modes/manim/tools/manim-render-tool'
 import { createPlotStudioRenderTool } from '../../modes/matplotlib/tools/plot-render-tool'
 import { createManimRenderDriver, createMatplotlibRenderDriver, createUnavailableStudioRenderResultPort } from '../../index'
-import { createTestDriverRegistry } from './factories'
+import { createTestDriverRegistry, createWorkspace, run, createCompletedStudioRenderResultPort } from './factories'
 import {
   FakeStudioRunCoordinator,
   ManualStudioRunRenewalScheduler,
@@ -64,8 +63,6 @@ import {
   type Deferred
 } from '../support/fake-studio-run-coordinator'
 import { RecordingEventBus } from '../support/recording-event-bus'
-import { run } from './factories'
-import { createCompletedStudioRenderResultPort } from './factories'
 
 const OWNER_ID = 'owner-1'
 // Sources are read from the repository root, exactly as the other source-inspection specs do.
@@ -85,7 +82,7 @@ function createSession(overrides: { title?: string } = {}): StudioSession {
     ownerId: OWNER_ID,
     agentType: 'builder',
     title: overrides.title ?? 'Scene admission',
-    directory: 'C:/tmp/studio-workspace'
+    directory: workspaceRoot
   })
 }
 
@@ -271,7 +268,18 @@ function createToolContext(studioKind: StudioKind, sceneId?: string): StudioRunt
   }
 }
 
+let workspaceRoot: string
+
 export async function runSceneRunAdmissionTests(): Promise<void> {
+  workspaceRoot = await createWorkspace()
+  try {
+    await runSuite()
+  } finally {
+    fs.rmSync(workspaceRoot, { recursive: true, force: true })
+  }
+}
+
+async function runSuite(): Promise<void> {
   const scopeA = () => createSceneStudioRunScope('session-1', 'scene-a')
   const scopeB = () => createSceneStudioRunScope('session-1', 'scene-b')
 
@@ -823,7 +831,7 @@ export async function runSceneRunAdmissionTests(): Promise<void> {
     const persistence = createInMemoryStudioPersistence()
     // A Scene Run validates its current source as a real workspace file before the model is invoked,
     // so the fixture materializes one instead of persisting a path that exists nowhere.
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'manimcat-scoped-start-'))
+    const workspace = await createWorkspace()
     const session = createStudioSession({
       studioKind: 'manim',
       projectId: 'project-1',

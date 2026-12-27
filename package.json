@@ -7,19 +7,21 @@
   "scripts": {
     "dev": "concurrently \"npm:dev:backend\" \"npm:dev:frontend\"",
     "dev:backend": "tsx watch src/server.ts",
-    "dev:frontend": "cd frontend && vite",
+    "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm run build:backend && npm run build:frontend",
     "build:backend": "esbuild src/server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
-    "prune:onnxruntime-web": "node scripts/prune-onnxruntime-web.mjs",
     "check:model": "tsx scripts/check-model.ts",
     "build:search-vectors": "tsx scripts/build-search-vectors.ts",
-    "build:frontend": "cd frontend && npm run build",
+    "build:frontend": "npm --prefix frontend run build",
     "start": "node dist/server.js",
     "test": "npm run test:frontend && npm run test:workflow && npm run test:access && npm run test:studio-agent",
-    "test:frontend": "cd frontend && npm run test",
+    "test:frontend": "npm --prefix frontend test",
     "test:workflow": "tsc -p config/typescript/tsconfig.workflow-tests.json && node -e \"require('fs').writeFileSync('dist-workflow-tests/package.json', JSON.stringify({ type: 'commonjs' }))\" && node --test dist-workflow-tests/src/workflow/tests/*.test.js",
     "test:access": "tsc -p config/typescript/tsconfig.access-tests.json && node -e \"require('fs').mkdirSync('dist-tests', { recursive: true }); require('fs').writeFileSync('dist-tests/package.json', JSON.stringify({ type: 'commonjs' }))\" && node dist-tests/src/access/tests/run-tests.js",
-    "test:studio-agent": "tsc -p config/typescript/tsconfig.studio-agent-tests.json && node -e \"require('fs').mkdirSync('dist-tests', { recursive: true }); require('fs').writeFileSync('dist-tests/package.json', JSON.stringify({ type: 'commonjs' }))\" && node dist-tests/src/studio-agent/tests/run-tests.js && node dist-tests/src/studio-agent/tests/reasoning-content.run.js"
+    "test:studio-agent": "tsc -p config/typescript/tsconfig.studio-agent-tests.json && node -e \"require('fs').mkdirSync('dist-tests', { recursive: true }); require('fs').writeFileSync('dist-tests/package.json', JSON.stringify({ type: 'commonjs' }))\" && node dist-tests/src/studio-agent/tests/run-tests.js && node dist-tests/src/studio-agent/tests/reasoning-content.run.js",
+    "typecheck": "tsc --noEmit && tsc -p config/typescript/tsconfig.scripts.json",
+    "test:rendering": "node scripts/rendering-e2e/e2e-http.ts",
+    "test:rendering:stub": "node scripts/rendering-e2e/stub-upstream.ts"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",
@@ -28,7 +30,6 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^4.18.0",
-    "https-proxy-agent": "^8.0.0",
     "ioredis": "^5.9.2",
     "onnxruntime-web": "1.30.0",
     "openai": "^4.50.0",
@@ -36,29 +37,16 @@
     "zod": "^3.23.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.0",
     "@types/node": "^20.0.0",
-    "@types/react": "^19.2.5",
-    "@types/react-dom": "^19.2.3",
     "@types/uuid": "^10.0.0",
-    "@vitejs/plugin-react": "^5.1.1",
-    "autoprefixer": "^10.4.23",
     "concurrently": "^9.0.0",
     "esbuild": "^0.25.0",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^3.4.19",
     "tsx": "^4.21.0",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4"
+    "typescript": "~5.9.3"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^22.18.0 || >=23.6.0"
   }
 }

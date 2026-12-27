@@ -28,7 +28,7 @@ Vendored and adapted files in this module
   Adapted from browser/src/protocol.ts and browser/src/engine.ts, with the
   internal page/worker protocol versioned separately.
 - assets and wheels are not vendored into Git. scripts/browser-rendering/
-  prepare-assets.mjs downloads fixed versions and verifies fixed SHA-256 digests
+  prepare-assets.ts downloads fixed versions and verifies fixed SHA-256 digests
   into the ignored frontend/browser-rendering-assets directory.
 
 Version pins
@@ -53,7 +53,7 @@ face over the film. Browser image mode therefore builds the same upstream crate 
 v0.1.1, commit 0507708dc5d731478786de2f46ca8a1660d514d6) with a small patch that adds
 Player.render_image(width, height). The patch, its source/tool pins and its build
 recipe live in scripts/browser-rendering/engine-patch/ and
-scripts/browser-rendering/build-engine.mjs. The generated engine.js/engine_bg.wasm are
+scripts/browser-rendering/build-engine.ts. The generated engine.js/engine_bg.wasm are
 ignored build outputs, recorded by SHA-256 in the prepared asset manifest, and served
 only from the isolated renderer origin. The wheel's embedded engine remains the video
 path; no existing video method or native runner/timing source was changed.

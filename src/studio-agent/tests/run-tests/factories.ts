@@ -1,6 +1,6 @@
 import path from 'node:path'
 import os from 'node:os'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, realpath } from 'node:fs/promises'
 import {
   InMemoryStudioEventBus,
   InMemoryStudioMessageStore,
@@ -134,7 +134,8 @@ export function createTestRuntime(options?: {
 }
 
 export async function createWorkspace(): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), 'manimcat-studio-agent-'))
+  // macOS may expose the temporary directory through the /var symlink.
+  return mkdtemp(path.join(await realpath(os.tmpdir()), 'manimcat-studio-agent-'))
 }
 
 export async function run(name: string, fn: () => Promise<void>) {

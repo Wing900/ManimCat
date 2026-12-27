@@ -3,8 +3,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-// @ts-expect-error - the shared operator script is plain ESM, not a TypeScript module.
-import { securityHeaderRecord } from '../scripts/browser-rendering/security-headers.mjs';
+import { securityHeaderRecord } from '../scripts/browser-rendering/security-headers.ts';
 
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 const assetRoot = resolve(frontendRoot, 'browser-rendering-assets');

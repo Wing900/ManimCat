@@ -51,7 +51,7 @@ import { configureStudioToolRegistry } from '../../runtime/studio-tool-registry'
 import { createManimMode, createMatplotlibMode } from '../../modes/studio-mode-module'
 import { buildStudioAgentSystemPrompt } from '../../orchestration/studio-agent-prompt'
 import { ScriptedStudioModel } from '../support/scripted-studio-model'
-import { createDetachedApiRagService, createCompletedStudioRenderResultPort, run } from './factories'
+import { createDetachedApiRagService, createCompletedStudioRenderResultPort, createWorkspace, run } from './factories'
 
 /**
  * Task 11B2B — Scene context assembly and Tool write boundary.
@@ -75,7 +75,7 @@ async function createFixture(options?: {
   studioKind?: StudioKind
   sceneCount?: number
 }): Promise<SceneFixture> {
-  const workspace = await mkdtemp(path.join(os.tmpdir(), 'manimcat-scene-boundary-'))
+  const workspace = await createWorkspace()
   const session = createStudioSession({
     ownerId: OWNER_ID,
     projectId: PROJECT_ID,

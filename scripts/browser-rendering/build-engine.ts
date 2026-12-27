@@ -25,7 +25,6 @@
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import {
   copyFile,
   mkdir,
@@ -67,15 +66,15 @@ const prebuiltRoot =
     ? resolve(process.argv[prebuiltIndex + 1])
     : null;
 
-function sha256(bytes) {
+function sha256(bytes: Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function fileSha256(path) {
+async function fileSha256(path: string) {
   return sha256(await readFile(path));
 }
 
-async function isFile(path) {
+async function isFile(path: string) {
   try {
     return (await stat(path)).isFile();
   } catch {
@@ -83,11 +82,11 @@ async function isFile(path) {
   }
 }
 
-function hostPath(path) {
+function hostPath(path: string) {
   return resolve(path).replace(/\\/g, '/');
 }
 
-function run(command, args, options = {}) {
+function run(command: string, args: string[], options: { cwd?: string } = {}) {
   const result = spawnSync(command, args, { stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -97,7 +96,7 @@ function run(command, args, options = {}) {
   }
 }
 
-function docker(args, options = {}) {
+function docker(args: string[], options: { cwd?: string } = {}) {
   run('docker', args, options);
 }
 
@@ -127,7 +126,7 @@ async function ensureTarball() {
   await writeFile(TARBALL, bytes);
 }
 
-async function ensureSource(patchSha) {
+async function ensureSource(patchSha: string) {
   const markerPath = join(BUILD_ROOT, 'source.json');
   if (!force && (await isFile(markerPath)) && (await isFile(join(SOURCE_ROOT, 'rust/engine/Cargo.toml')))) {
     const marker = JSON.parse(await readFile(markerPath, 'utf8'));
@@ -181,7 +180,7 @@ async function ensureSource(patchSha) {
   console.log('ok   applied clean image-readback patch');
 }
 
-async function build(patchSha) {
+async function build(patchSha: string) {
   const buildMarker = join(BUILD_ROOT, 'build.json');
   if (
     !force &&
@@ -294,7 +293,7 @@ async function build(patchSha) {
   return { jsSha256, wasmSha256 };
 }
 
-async function publish(result) {
+async function publish(result: { jsSha256: string; wasmSha256: string }) {
   await rm(FINAL_ROOT, { recursive: true, force: true });
   await mkdir(FINAL_ROOT, { recursive: true });
   await copyFile(join(OUT_ROOT, 'engine.js'), join(FINAL_ROOT, 'engine.js'));
@@ -307,7 +306,7 @@ async function publish(result) {
 
   if (!(await isFile(MANIFEST))) {
     throw new Error(
-      'frontend/browser-rendering-assets/vendor/manifest.json is missing; run prepare-assets.mjs first',
+      'frontend/browser-rendering-assets/vendor/manifest.json is missing; run prepare-assets.ts first',
     );
   }
   const manifest = JSON.parse(await readFile(MANIFEST, 'utf8'));

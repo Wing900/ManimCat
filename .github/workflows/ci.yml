@@ -27,7 +27,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check backend
+      - name: Type-check backend and scripts
+        run: npm run typecheck
+
+      - name: Bundle backend
         run: npm run build:backend
 
       - name: Test access control
@@ -62,7 +65,7 @@ jobs:
         run: npm ci
 
       - name: Type-check frontend
-        run: npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.browser-rendering.json --noEmit
+        run: npx tsc -p tsconfig.node.json && npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.browser-rendering.json --noEmit
 
       - name: Test frontend
         run: npm test -- --run

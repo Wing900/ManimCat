@@ -8,7 +8,7 @@ License: MIT (see ../../../frontend/src/features/browser-rendering/third-party/m
 Source tarball SHA-256: 2637d63014ce10d16a092141e9436c3bf361dc2811bc688d02b2f1e221124de4
 Patch file: 0001-clean-image-readback.patch
 Patch scope: rust/engine/src/project.rs, rust/engine/src/player.rs, rust/engine/src/web.rs
-Build: scripts/browser-rendering/build-engine.mjs
+Build: scripts/browser-rendering/build-engine.ts
 Docker image: rust:1.90-bookworm@sha256:3914072ca0c3b8aad871db9169a651ccfce30cf58303e5d6f2db16d1d8a7e58f
 Rust: 1.90.0
 wasm-bindgen: 0.2.128

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * PR #10 HTTP end-to-end acceptance runner.
+ * Rendering HTTP end-to-end acceptance runner.
  *
  * Requires a running ManimCat app with an isolated Redis, real Python/bubblewrap,
  * ffmpeg, and a deterministic OpenAI-compatible stub at 127.0.0.1:19001. It never
@@ -11,34 +11,54 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:7860').replace(/\/$/, '')
-const EVIDENCE = process.env.EVIDENCE_DIR || '/evidence'
+const EVIDENCE = process.env.EVIDENCE_DIR || path.resolve('tmp/rendering-e2e')
 const AUTH = `Bearer byok_${'a'.repeat(64)}`
-const CLIENT = 'pr10-http-e2e'
+const CLIENT = 'rendering-http-e2e'
 const STUB_BASE = process.env.STUB_BASE_URL || 'http://127.0.0.1:19001/v1'
 const CUSTOM_API = {
   apiUrl: STUB_BASE,
-  apiKey: 'pr10-stub',
-  model: 'pr10-stub',
+  apiKey: 'e2e-stub',
+  model: 'e2e-stub',
 }
 
-const results = []
+interface ApiOptions {
+  method?: string
+  headers?: Record<string, string>
+  body?: unknown
+  allowError?: boolean
+}
+
+interface StudioRender {
+  status: string
+  createdAt: string
+  attachments?: { path: string; mimeType?: string }[]
+  error?: string
+}
+
+interface ExpectedRender {
+  runStatus: 'completed' | 'any'
+  renderStatus: 'completed' | 'failed'
+  media: 'video' | 'image' | 'failed'
+}
+
+const results: { name: string; pass: boolean; detail: string; evidence?: string }[] = []
 let failures = 0
 
-function log(message) {
+function log(message: string) {
   console.log(message)
 }
 
-function record(name, pass, detail, evidence = undefined) {
+function record(name: string, pass: boolean, detail: string, evidence?: string) {
   results.push({ name, pass, detail, ...(evidence ? { evidence } : {}) })
   if (!pass) failures += 1
   log(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`)
 }
 
-function sleep(ms) {
+function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-async function api(route, options = {}) {
+async function api(route: string, options: ApiOptions = {}) {
   const response = await fetch(`${BASE}${route}`, {
     method: options.method || 'GET',
     headers: {
@@ -58,7 +78,7 @@ async function api(route, options = {}) {
   return { status: response.status, json, text, headers: response.headers }
 }
 
-async function saveUrl(url, fileName) {
+async function saveUrl(url: string, fileName: string) {
   const response = await fetch(`${BASE}${url}`)
   if (!response.ok) throw new Error(`fetch ${url} -> ${response.status}`)
   const bytes = Buffer.from(await response.arrayBuffer())
@@ -67,7 +87,10 @@ async function saveUrl(url, fileName) {
   return { target, bytes }
 }
 
-function ffprobe(file) {
+function ffprobe(file: string): {
+  format: { duration: string }
+  streams: { codec_type: string; codec_name: string }[]
+} {
   const result = spawnSync('ffprobe', [
     '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file,
   ], { encoding: 'utf8' })
@@ -75,7 +98,7 @@ function ffprobe(file) {
   return JSON.parse(result.stdout)
 }
 
-function audioLevel(file) {
+function audioLevel(file: string) {
   const result = spawnSync('ffmpeg', [
     '-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-',
   ], { encoding: 'utf8' })
@@ -83,7 +106,7 @@ function audioLevel(file) {
   return match ? Number(match[1]) : null
 }
 
-function assertVideo(file, options = {}) {
+function assertVideo(file: string, options: { audio?: boolean } = {}) {
   const probe = ffprobe(file)
   const streams = probe.streams || []
   const video = streams.find(stream => stream.codec_type === 'video')
@@ -102,7 +125,7 @@ function assertVideo(file, options = {}) {
   return { probe, video }
 }
 
-function assertPng(bytes) {
+function assertPng(bytes: Buffer) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10]
   if (bytes.length < 8 || signature.some((value, index) => bytes[index] !== value)) {
     throw new Error('not a PNG signature')
@@ -110,7 +133,7 @@ function assertPng(bytes) {
   return bytes.length
 }
 
-async function waitForJob(jobId, timeoutMs = 240_000) {
+async function waitForJob(jobId: string, timeoutMs = 240_000) {
   const deadline = Date.now() + timeoutMs
   let last
   while (Date.now() < deadline) {
@@ -122,7 +145,7 @@ async function waitForJob(jobId, timeoutMs = 240_000) {
   throw new Error(`job ${jobId} did not finish: ${JSON.stringify(last)}`)
 }
 
-async function submitJob(body) {
+async function submitJob(body: unknown) {
   const response = await api('/api/generate', { method: 'POST', body })
   if (response.status !== 202 || !response.json.jobId) {
     throw new Error(`generate did not return 202/jobId: ${response.status} ${response.text.slice(0, 800)}`)
@@ -130,7 +153,7 @@ async function submitJob(body) {
   return response.json.jobId
 }
 
-async function waitForStudioRun(runId, timeoutMs = 240_000) {
+async function waitForStudioRun(runId: string, timeoutMs = 240_000) {
   const deadline = Date.now() + timeoutMs
   let last
   while (Date.now() < deadline) {
@@ -143,16 +166,16 @@ async function waitForStudioRun(runId, timeoutMs = 240_000) {
   throw new Error(`studio run ${runId} did not finish: ${JSON.stringify(last)}`)
 }
 
-async function studioSnapshot(sessionId) {
+async function studioSnapshot(sessionId: string): Promise<{ renders?: StudioRender[] }> {
   const response = await api(`/api/studio-agent/sessions/${sessionId}`)
   if (!response.json?.ok) throw new Error(`studio snapshot: ${response.text.slice(0, 800)}`)
   return response.json.data
 }
 
-async function studioCase(name, studioKind, inputText, expected) {
+async function studioCase(name: string, studioKind: 'manim' | 'matplotlib', inputText: string, expected: ExpectedRender) {
   const sessionResponse = await api('/api/studio-agent/sessions', {
     method: 'POST',
-    body: { studioKind, title: `PR10 ${studioKind}` },
+    body: { studioKind, title: `E2E ${studioKind}` },
   })
   if (sessionResponse.status !== 200 || !sessionResponse.json?.ok) {
     throw new Error(`studio session creation failed: ${sessionResponse.text.slice(0, 800)}`)
@@ -216,10 +239,10 @@ async function main() {
   const health = await api('/health')
   record('health', health.status === 200, `${health.status}`)
 
-  // 1. Workflow video with real narration/TTS/mux/audio.
+  // 1. Workflow video with a narration track and subtitle sidecar.
   {
     const jobId = await submitJob({
-      concept: 'PR10 narrated dot',
+      concept: 'E2E narrated dot',
       outputMode: 'video',
       quality: 'low',
       videoConfig: {
@@ -238,13 +261,13 @@ async function main() {
     const vtt = vttResponse.ok ? await vttResponse.text() : ''
     if (!vtt.trim()) throw new Error('missing WebVTT sidecar')
     fs.writeFileSync(path.join(EVIDENCE, 'workflow-narration.vtt'), vtt)
-    record('workflow video narration', true, `${jobId} ${info.probe.format.duration}s audio=${info.audio.codec_name} mean=${info.audioLevelDb}dB vtt=${vtt.length}B`, video.target)
+    record('workflow video narration', true, `${jobId} ${info.probe.format.duration}s audio=${info.audio?.codec_name} mean=${info.audioLevelDb}dB vtt=${vtt.length}B`, video.target)
   }
 
   // 2. Workflow image via the real AI->YON block->ManimPNG path.
   {
     const jobId = await submitJob({
-      concept: 'PR10 image dot',
+      concept: 'E2E image dot',
       outputMode: 'image',
       quality: 'low',
       customApiConfig: CUSTOM_API,
@@ -272,7 +295,7 @@ async function main() {
     const response = await api('/api/modify', {
       method: 'POST',
       body: {
-        concept: 'PR10 edited rerender',
+        concept: 'E2E edited rerender',
         outputMode: 'video',
         quality: 'low',
         instructions: 'Replace the dot with a square.',
@@ -294,7 +317,7 @@ async function main() {
   // 4. Code retry: first render raises, AI patch produces a working video.
   {
     const jobId = await submitJob({
-      concept: 'PR10_RETRY retry marker',
+      concept: 'E2E_RETRY retry marker',
       outputMode: 'video',
       quality: 'low',
       videoConfig: { frameRate: 10, timeout: 180000 },
@@ -303,7 +326,7 @@ async function main() {
     })
     const job = await waitForJob(jobId)
     if (job.status !== 'completed') throw new Error(`retry job failed: ${JSON.stringify(job).slice(0, 2000)}`)
-    if (String(job.code || '').includes('PR10_RETRY')) throw new Error('retry job still contains the failing line')
+    if (String(job.code || '').includes('E2E_RETRY')) throw new Error('retry job still contains the failing line')
     const video = await saveUrl(job.video_url, 'workflow-retry.mp4')
     const info = assertVideo(video.target, { audio: false })
     record('code retry', true, `${jobId} retry=${job.timings?.retry ?? 'unknown'} ${info.probe.format.duration}s`, video.target)
@@ -320,7 +343,7 @@ async function main() {
       '        time.sleep(120)',
     ].join('\n')
     const jobId = await submitJob({
-      concept: 'PR10 cancellation',
+      concept: 'E2E cancellation',
       outputMode: 'video',
       quality: 'low',
       code: longCode,
@@ -356,7 +379,7 @@ async function main() {
       'def check_isolation():',
       "    assert not os.path.exists('/etc/passwd'), 'host /etc/passwd is visible'",
       "    assert not os.path.exists('/app/package.json'), 'host app tree is visible'",
-      "    assert os.environ.get('PR10_HOST_SECRET') is None, 'host environment secret leaked'",
+      "    assert os.environ.get('E2E_HOST_SECRET') is None, 'host environment secret leaked'",
       '    try:',
       "        with open('/input/blocked.txt', 'w') as handle:",
       "            handle.write('blocked')",
@@ -383,7 +406,7 @@ async function main() {
       '        self.wait(0.2)',
     ].join('\n')
     const jobId = await submitJob({
-      concept: 'PR10_ISOLATION hostile source',
+      concept: 'E2E_ISOLATION hostile source',
       outputMode: 'video',
       quality: 'low',
       code: isolationCode,

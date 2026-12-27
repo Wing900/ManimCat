@@ -10,7 +10,7 @@
  * Run from the frontend package:
  *   npm run prepare:browser-renderer
  * or directly:
- *   node scripts/browser-rendering/prepare-assets.mjs
+ *   node scripts/browser-rendering/prepare-assets.ts
  */
 
 import { createHash } from 'node:crypto';
@@ -111,11 +111,11 @@ const WHEELS = [
 const MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024;
 const force = process.argv.includes('--force');
 
-function sha256(bytes) {
+function sha256(bytes: Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function exists(path) {
+async function exists(path: string) {
   try {
     return (await stat(path)).isFile();
   } catch {
@@ -123,12 +123,12 @@ async function exists(path) {
   }
 }
 
-async function localHashMatches(path, expected) {
+async function localHashMatches(path: string, expected: string) {
   if (!(await exists(path))) return false;
   return sha256(await readFile(path)) === expected;
 }
 
-async function download(url, destination, expected, label) {
+async function download(url: string, destination: string, expected: string, label: string) {
   if (!force && (await localHashMatches(destination, expected))) {
     console.log(`ok   ${label}`);
     return;
@@ -171,8 +171,8 @@ async function main() {
   // Resolve the Plot Studio dependency tree from the verified Pyodide lockfile.
   // Files stay on the renderer origin and are fetched only by the plot worker.
   const { packages } = JSON.parse(await readFile(join(PYODIDE_DIR, 'pyodide-lock.json'), 'utf8'));
-  const seen = new Set();
-  async function preparePackage(name) {
+  const seen = new Set<string>();
+  async function preparePackage(name: string): Promise<void> {
     if (seen.has(name)) return;
     seen.add(name);
     const { file_name: file, sha256, depends } = packages[name];
@@ -222,7 +222,7 @@ async function main() {
 
   const manifest = {
     schema: 'manimcat.browser-rendering-assets.v1',
-    generatedBy: 'scripts/browser-rendering/prepare-assets.mjs',
+    generatedBy: 'scripts/browser-rendering/prepare-assets.ts',
     engine: {
       manimgx: MANIMGX_VERSION,
       pyodide: PYODIDE_VERSION,

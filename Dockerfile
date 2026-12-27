@@ -46,7 +46,7 @@ COPY frontend ./frontend
 COPY scripts/browser-rendering ./scripts/browser-rendering
 COPY src/rendering/manim/narration_runtime.py ./src/rendering/manim/
 COPY --from=browser_engine_builder /browser-engine /tmp/browser-engine
-RUN NODE_USE_ENV_PROXY=1 node scripts/browser-rendering/build.mjs --prebuilt-dir /tmp/browser-engine
+RUN NODE_USE_ENV_PROXY=1 node scripts/browser-rendering/build.ts --prebuilt-dir /tmp/browser-engine
 
 FROM dependencies AS backend
 COPY --from=bun_toolchain /usr/local/bin/bun /usr/local/bin/bun
